@@ -1,11 +1,13 @@
 import Foundation
 import Combine
 import WebKit
+import UIKit
 
 struct RobinProfile {
     let id: String
     let name: String
     let email: String?
+    let avatarURL: URL?
 }
 
 struct RobinAdminEvent: Identifiable {
@@ -163,6 +165,51 @@ final class RobinService: ObservableObject {
         return true
     }
 
+    func uploadAvatar(_ imageData: Data) async -> Bool {
+        guard snapshot.profile != nil, let image = UIImage(data: imageData),
+              let jpeg = image.jpegData(compressionQuality: 0.75), jpeg.count <= 5 * 1024 * 1024,
+              let url = URL(string: "/portal/api/profile/avatar", relativeTo: RobinAddress.origin)?.absoluteURL,
+              let host = RobinAddress.origin.host else { return false }
+        let cookies = await withCheckedContinuation { continuation in
+            WKWebsiteDataStore.default().httpCookieStore.getAllCookies { continuation.resume(returning: $0) }
+        }
+        let header = cookies.filter {
+            let domain = $0.domain.trimmingCharacters(in: CharacterSet(charactersIn: ".")).lowercased()
+            return host == domain || host.hasSuffix("." + domain)
+        }.map { "\($0.name)=\($0.value)" }.joined(separator: "; ")
+        func post(_ body: [String: Any]) async -> [String: Any]? {
+            var request = URLRequest(url: url)
+            request.httpMethod = "POST"
+            request.timeoutInterval = 20
+            request.httpShouldHandleCookies = false
+            request.setValue(header, forHTTPHeaderField: "Cookie")
+            request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+            request.setValue(RobinAddress.origin.absoluteString, forHTTPHeaderField: "Origin")
+            request.httpBody = try? JSONSerialization.data(withJSONObject: body)
+            guard let (data, response) = try? await URLSession.shared.data(for: request),
+                  let response = response as? HTTPURLResponse, (200..<300).contains(response.statusCode) else { return nil }
+            return try? JSONSerialization.jsonObject(with: data) as? [String: Any]
+        }
+        let descriptor: [String: Any] = ["file_filename": "avatar.jpg", "file_mime": "image/jpeg", "file_size": jpeg.count]
+        guard let ticket = await post(descriptor.merging(["action": "upload_ticket"]) { _, new in new }),
+              let upload = ticket["upload"] as? [String: Any],
+              let path = upload["path"] as? String,
+              let signed = upload["signed_url"] as? String,
+              let signedURL = URL(string: signed) else { return false }
+        var uploadRequest = URLRequest(url: signedURL)
+        uploadRequest.httpMethod = "PUT"
+        uploadRequest.timeoutInterval = 30
+        uploadRequest.setValue("image/jpeg", forHTTPHeaderField: "Content-Type")
+        uploadRequest.setValue("no-store", forHTTPHeaderField: "cache-control")
+        uploadRequest.setValue("false", forHTTPHeaderField: "x-upsert")
+        guard let (_, uploadResponse) = try? await URLSession.shared.upload(for: uploadRequest, from: jpeg),
+              let uploadResponse = uploadResponse as? HTTPURLResponse,
+              (200..<300).contains(uploadResponse.statusCode) else { return false }
+        guard await post(descriptor.merging(["action": "commit", "file_path": path]) { _, new in new })?["ok"] as? Bool == true else { return false }
+        await refresh()
+        return true
+    }
+
     private func parseAdminEvents(_ calendar: [String: Any]) -> [RobinAdminEvent] {
         let withFraction = ISO8601DateFormatter()
         withFraction.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
@@ -188,7 +235,8 @@ final class RobinService: ObservableObject {
             .filter { !$0.isEmpty }
             .joined(separator: " ")
         return RobinProfile(id: id, name: name.isEmpty ? (value["username"] as? String ?? "") : name,
-                            email: value["email"] as? String)
+                            email: value["email"] as? String,
+                            avatarURL: (value["avatar_url"] as? String).flatMap(URL.init(string:)))
     }
 
     func issueRobinJrTicket() async -> String? {

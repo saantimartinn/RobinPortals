@@ -133,6 +133,7 @@ struct ContentView: View {
                                                onRefresh: { Task { await refreshSession() } })
                     case .account:
                         RobinAccountView(profile: service.snapshot.profile, activeProduct: nil, isAdmin: true,
+                                         onUploadAvatar: { await service.uploadAvatar($0) },
                                          onReportProblem: openReportProblem,
                                          onRefresh: { Task { await refreshSession() } },
                                          onLogout: logout)
@@ -159,6 +160,7 @@ struct ContentView: View {
                                    onOpenNotice: { notice in Task { await openNotice(notice) } })
                     case .account:
                         RobinAccountView(profile: profile, activeProduct: activeProduct, isAdmin: false,
+                                     onUploadAvatar: { await service.uploadAvatar($0) },
                                      onReportProblem: openReportProblem,
                                      onRefresh: { Task { await refreshSession() } },
                                      onLogout: logout)

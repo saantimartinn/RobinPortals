@@ -1,17 +1,22 @@
 import SwiftUI
 import UIKit
 import UserNotifications
+import PhotosUI
 
 struct RobinAccountView: View {
     @Environment(\.scenePhase) private var scenePhase
     let profile: RobinProfile?
     let activeProduct: RobinProduct?
     let isAdmin: Bool
+    let onUploadAvatar: (Data) async -> Bool
     let onReportProblem: () -> Void
     let onRefresh: () -> Void
     let onLogout: () -> Void
     @State private var permissionText = "Comprobando…"
     @State private var permissionEnabled = false
+    @State private var selectedPhoto: PhotosPickerItem?
+    @State private var avatarUploading = false
+    @State private var avatarError = false
     private var displayName: String {
         guard let name = profile?.name, !name.isEmpty else { return "Cuenta Robin" }
         return name
@@ -91,14 +96,36 @@ struct RobinAccountView: View {
         .onChange(of: scenePhase) { _, phase in
             if phase == .active && !isAdmin { Task { await refreshPermission() } }
         }
+        .onChange(of: selectedPhoto) { _, photo in
+            guard let photo else { return }
+            avatarUploading = true
+            Task {
+                let data = try? await photo.loadTransferable(type: Data.self)
+                let success = if let data { await onUploadAvatar(data) } else { false }
+                avatarUploading = false
+                selectedPhoto = nil
+                if !success { avatarError = true }
+            }
+        }
+        .alert("No se pudo cambiar la foto", isPresented: $avatarError) {
+            Button("Aceptar", role: .cancel) {}
+        } message: {
+            Text("Elige una imagen JPG, PNG o HEIC de menos de 5 MB e inténtalo de nuevo.")
+        }
     }
 
     private var profileCard: some View {
         HStack(spacing: 14) {
-            Text(RobinStyle.initials(for: profile?.name))
-                .font(.custom(RobinStyle.display, size: 22)).foregroundStyle(RobinStyle.navy)
-                .frame(width: 58, height: 58)
-                .background(RobinStyle.soft, in: RoundedRectangle(cornerRadius: 15, style: .continuous))
+            AsyncImage(url: profile?.avatarURL) { image in
+                image.resizable().scaledToFill()
+            } placeholder: {
+                Text(RobinStyle.initials(for: profile?.name))
+                    .font(.custom(RobinStyle.display, size: 22)).foregroundStyle(RobinStyle.navy)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .background(RobinStyle.soft)
+            }
+            .frame(width: 58, height: 58)
+            .clipShape(RoundedRectangle(cornerRadius: 15, style: .continuous))
             VStack(alignment: .leading, spacing: 4) {
                 Text(displayName)
                     .font(.custom(RobinStyle.subtitle, size: 21)).foregroundStyle(RobinStyle.navy)
@@ -109,6 +136,13 @@ struct RobinAccountView: View {
                 Label(activeProduct?.title ?? "Acceso activo", systemImage: "checkmark.seal.fill")
                     .font(.custom(RobinStyle.textSemibold, size: 13)).foregroundStyle(RobinStyle.navy)
                     .padding(.top, 3)
+                PhotosPicker(selection: $selectedPhoto, matching: .images) {
+                    Label(avatarUploading ? "Guardando foto…" : "Cambiar foto", systemImage: "camera")
+                        .font(.custom(RobinStyle.textSemibold, size: 13))
+                        .foregroundStyle(RobinStyle.navy)
+                        .frame(minHeight: 44)
+                }
+                .disabled(avatarUploading)
             }
             Spacer(minLength: 0)
         }
