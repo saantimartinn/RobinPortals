@@ -151,6 +151,8 @@ struct RobinTabBar: View {
                     }
                     .foregroundStyle(selection == tab ? RobinStyle.tabNavy : RobinStyle.muted)
                     .frame(maxWidth: .infinity).frame(height: 54)
+                    .background(selection == tab ? RobinStyle.soft : .clear,
+                                in: RoundedRectangle(cornerRadius: 17, style: .continuous))
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
@@ -159,9 +161,10 @@ struct RobinTabBar: View {
                 .accessibilityAddTraits(selection == tab ? .isSelected : [])
             }
         }
-        .padding(.horizontal, 9).padding(.top, 6)
-        .background(RobinStyle.tabCream)
-        .overlay(alignment: .top) { Rectangle().fill(RobinStyle.border).frame(height: 1) }
+        .padding(6)
+        .background(RobinStyle.tabCream, in: RoundedRectangle(cornerRadius: 23, style: .continuous))
+        .overlay { RoundedRectangle(cornerRadius: 23).stroke(RobinStyle.border, lineWidth: 1) }
+        .shadow(color: RobinStyle.navy.opacity(0.15), radius: 14, y: 5)
     }
 
     private func selectedSymbol(_ tab: RobinTab) -> String {
@@ -189,15 +192,18 @@ struct RobinAdminTabBar: View {
                     }
                     .foregroundStyle(selection == tab ? RobinStyle.tabNavy : RobinStyle.muted)
                     .frame(maxWidth: .infinity).frame(height: 54)
+                    .background(selection == tab ? RobinStyle.soft : .clear,
+                                in: RoundedRectangle(cornerRadius: 17, style: .continuous))
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel(tab.rawValue)
             }
         }
-        .padding(.horizontal, 9).padding(.top, 6)
-        .background(RobinStyle.tabCream)
-        .overlay(alignment: .top) { Rectangle().fill(RobinStyle.border).frame(height: 1) }
+        .padding(6)
+        .background(RobinStyle.tabCream, in: RoundedRectangle(cornerRadius: 23, style: .continuous))
+        .overlay { RoundedRectangle(cornerRadius: 23).stroke(RobinStyle.border, lineWidth: 1) }
+        .shadow(color: RobinStyle.navy.opacity(0.15), radius: 14, y: 5)
     }
 
     private func selectedSymbol(_ tab: RobinAdminTab) -> String {
@@ -240,9 +246,10 @@ struct RobinProductTabBar: View {
                 .accessibilityValue(remaining.first(where: { $0.key == activeKey })?.label ?? "")
             }
         }
-        .padding(.horizontal, 9).padding(.top, 6)
-        .background(RobinStyle.tabCream)
-        .overlay(alignment: .top) { Rectangle().fill(RobinStyle.border).frame(height: 1) }
+        .padding(6)
+        .background(RobinStyle.tabCream, in: RoundedRectangle(cornerRadius: 23, style: .continuous))
+        .overlay { RoundedRectangle(cornerRadius: 23).stroke(RobinStyle.border, lineWidth: 1) }
+        .shadow(color: RobinStyle.navy.opacity(0.15), radius: 14, y: 5)
     }
 
     private func tabLabel(_ title: String, symbol: String, isActive: Bool) -> some View {
@@ -256,6 +263,8 @@ struct RobinProductTabBar: View {
         }
         .foregroundStyle(isActive ? RobinStyle.tabNavy : RobinStyle.muted)
         .frame(maxWidth: .infinity).frame(height: 54)
+        .background(isActive ? RobinStyle.soft : .clear,
+                    in: RoundedRectangle(cornerRadius: 17, style: .continuous))
         .contentShape(Rectangle())
     }
 }

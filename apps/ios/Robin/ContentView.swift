@@ -107,8 +107,7 @@ struct ContentView: View {
                     if !nativeSections.isEmpty {
                         RobinProductTabBar(sections: nativeSections, activeKey: activeNativeSection,
                                            onSelect: selectNativeSection)
-                            .padding(.horizontal, 20).padding(.top, 8).padding(.bottom, 5)
-                            .background(RobinStyle.tabCream)
+                            .padding(.horizontal, 20).padding(.top, 8).padding(.bottom, 10)
                     }
                 }
             } else if service.snapshot.isApplicationAdmin {
@@ -147,8 +146,7 @@ struct ContentView: View {
                 }
                 .safeAreaInset(edge: .bottom, spacing: 0) {
                     RobinAdminTabBar(selection: $activeAdminTab)
-                        .padding(.horizontal, 20).padding(.top, 8).padding(.bottom, 5)
-                        .background(RobinStyle.tabCream)
+                        .padding(.horizontal, 20).padding(.top, 8).padding(.bottom, 10)
                 }
                 .background(RobinStyle.canvas)
             } else if let profile = service.snapshot.profile {
@@ -174,8 +172,7 @@ struct ContentView: View {
                 }
                 .safeAreaInset(edge: .bottom, spacing: 0) {
                     RobinTabBar(selection: $activeTab, pendingCount: service.snapshot.notices.filter(\.isPending).count)
-                        .padding(.horizontal, 20).padding(.top, 8).padding(.bottom, 5)
-                        .background(RobinStyle.tabCream)
+                        .padding(.horizontal, 20).padding(.top, 8).padding(.bottom, 10)
                 }
                 .background(RobinStyle.canvas)
             } else {
