@@ -165,6 +165,46 @@ final class RobinService: ObservableObject {
         return true
     }
 
+    func changeAdminEvent(_ event: RobinAdminEvent, title: String?, start: Date?, end: Date?, allDay: Bool?, delete: Bool = false) async -> Bool {
+        guard snapshot.isApplicationAdmin,
+              let url = URL(string: "/portal/api/admin/calendar", relativeTo: RobinAddress.origin)?.absoluteURL,
+              let host = RobinAddress.origin.host else { return false }
+        let cookies = await withCheckedContinuation { continuation in
+            WKWebsiteDataStore.default().httpCookieStore.getAllCookies { continuation.resume(returning: $0) }
+        }
+        let header = cookies.filter {
+            let domain = $0.domain.trimmingCharacters(in: CharacterSet(charactersIn: ".")).lowercased()
+            return host == domain || host.hasSuffix("." + domain)
+        }.map { "\($0.name)=\($0.value)" }.joined(separator: "; ")
+        var body: [String: Any] = ["id": event.id]
+        if !delete, let title, let start, let end, let allDay {
+            body["title"] = title
+            body["allDay"] = allDay
+            if allDay {
+                let formatter = DateFormatter()
+                formatter.dateFormat = "yyyy-MM-dd"
+                body["start"] = formatter.string(from: start)
+                body["end"] = formatter.string(from: Calendar.current.date(byAdding: .day, value: 1, to: end) ?? end)
+            } else {
+                body["start"] = start.ISO8601Format()
+                body["end"] = end.ISO8601Format()
+            }
+        }
+        var request = URLRequest(url: url)
+        request.httpMethod = delete ? "DELETE" : "PATCH"
+        request.timeoutInterval = 20
+        request.httpShouldHandleCookies = false
+        request.setValue(header, forHTTPHeaderField: "Cookie")
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        request.setValue(RobinAddress.origin.absoluteString, forHTTPHeaderField: "Origin")
+        request.httpBody = try? JSONSerialization.data(withJSONObject: body)
+        guard let (_, response) = try? await URLSession.shared.data(for: request),
+              let response = response as? HTTPURLResponse,
+              (200..<300).contains(response.statusCode) else { return false }
+        await refresh()
+        return true
+    }
+
     func uploadAvatar(_ imageData: Data) async -> Bool {
         guard snapshot.profile != nil, let image = UIImage(data: imageData),
               let jpeg = image.jpegData(compressionQuality: 0.75), jpeg.count <= 5 * 1024 * 1024,
@@ -217,7 +257,8 @@ final class RobinService: ObservableObject {
         withoutFraction.formatOptions = [.withInternetDateTime]
         let dayOnly = DateFormatter()
         dayOnly.dateFormat = "yyyy-MM-dd"
-        dayOnly.timeZone = TimeZone(secondsFromGMT: 0)
+        dayOnly.locale = Locale(identifier: "en_US_POSIX")
+        dayOnly.timeZone = .current
         return (calendar["events"] as? [[String: Any]] ?? []).enumerated().compactMap { index, row in
             guard let rawStart = row["start"] as? String,
                   let rawEnd = row["end"] as? String,

@@ -10,6 +10,8 @@ enum RobinStyle {
     static let border = Color(red: 237.0 / 255, green: 236.0 / 255, blue: 219.0 / 255)
     static let muted = Color(red: 104.0 / 255, green: 112.0 / 255, blue: 136.0 / 255)
     static let danger = Color(red: 180.0 / 255, green: 66.0 / 255, blue: 79.0 / 255)
+    static let tabCream = Color(red: 251.0 / 255, green: 247.0 / 255, blue: 236.0 / 255)
+    static let tabNavy = Color(red: 33.0 / 255, green: 55.0 / 255, blue: 101.0 / 255)
     static let paperUIColor = UIColor(red: 255.0 / 255, green: 253.0 / 255, blue: 245.0 / 255, alpha: 1)
     static let display = "RobinDisplay-Medium"
     static let displayBold = "RobinDisplay-Bold"
@@ -147,10 +149,8 @@ struct RobinTabBar: View {
                         }
                         Text(tab.rawValue).font(.custom(selection == tab ? RobinStyle.textSemibold : RobinStyle.text, size: 12))
                     }
-                    .foregroundStyle(selection == tab ? RobinStyle.navy : RobinStyle.muted)
-                    .frame(maxWidth: .infinity).frame(height: 58)
-                    .background(selection == tab ? RobinStyle.soft : .clear,
-                                in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                    .foregroundStyle(selection == tab ? RobinStyle.tabNavy : RobinStyle.muted)
+                    .frame(maxWidth: .infinity).frame(height: 54)
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
@@ -160,7 +160,7 @@ struct RobinTabBar: View {
             }
         }
         .padding(.horizontal, 9).padding(.top, 6)
-        .background(RobinStyle.paper)
+        .background(RobinStyle.tabCream)
         .overlay(alignment: .top) { Rectangle().fill(RobinStyle.border).frame(height: 1) }
     }
 
@@ -187,10 +187,8 @@ struct RobinAdminTabBar: View {
                         Text(tab.rawValue)
                             .font(.custom(selection == tab ? RobinStyle.textSemibold : RobinStyle.text, size: 12))
                     }
-                    .foregroundStyle(selection == tab ? RobinStyle.navy : RobinStyle.muted)
-                    .frame(maxWidth: .infinity).frame(height: 58)
-                    .background(selection == tab ? RobinStyle.soft : .clear,
-                                in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                    .foregroundStyle(selection == tab ? RobinStyle.tabNavy : RobinStyle.muted)
+                    .frame(maxWidth: .infinity).frame(height: 54)
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
@@ -198,7 +196,7 @@ struct RobinAdminTabBar: View {
             }
         }
         .padding(.horizontal, 9).padding(.top, 6)
-        .background(RobinStyle.paper)
+        .background(RobinStyle.tabCream)
         .overlay(alignment: .top) { Rectangle().fill(RobinStyle.border).frame(height: 1) }
     }
 
@@ -243,7 +241,7 @@ struct RobinProductTabBar: View {
             }
         }
         .padding(.horizontal, 9).padding(.top, 6)
-        .background(RobinStyle.paper)
+        .background(RobinStyle.tabCream)
         .overlay(alignment: .top) { Rectangle().fill(RobinStyle.border).frame(height: 1) }
     }
 
@@ -256,10 +254,8 @@ struct RobinProductTabBar: View {
                 .font(.custom(isActive ? RobinStyle.textSemibold : RobinStyle.text, size: 11))
                 .lineLimit(1).minimumScaleFactor(0.75)
         }
-        .foregroundStyle(isActive ? RobinStyle.navy : RobinStyle.muted)
-        .frame(maxWidth: .infinity).frame(height: 58)
-        .background(isActive ? RobinStyle.soft : .clear,
-                    in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+        .foregroundStyle(isActive ? RobinStyle.tabNavy : RobinStyle.muted)
+        .frame(maxWidth: .infinity).frame(height: 54)
         .contentShape(Rectangle())
     }
 }

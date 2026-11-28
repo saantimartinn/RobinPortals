@@ -251,12 +251,17 @@ struct RobinAdminCalendarView: View {
     let isLoading: Bool
     let hasError: Bool
     let onCreate: (String, Date, Date) async -> Bool
+    let onUpdate: (RobinAdminEvent, String, Date, Date, Bool) async -> Bool
+    let onDelete: (RobinAdminEvent) async -> Bool
     let onRefresh: () -> Void
     @State private var selectedDay = Date()
     @State private var showingNewEvent = false
     @State private var eventTitle = ""
     @State private var eventStart = Date()
     @State private var eventEnd = Date().addingTimeInterval(3600)
+    @State private var eventAllDay = false
+    @State private var editingEvent: RobinAdminEvent?
+    @State private var confirmingDelete = false
     @State private var savingEvent = false
     @State private var saveError = false
     @State private var reminderIDs: Set<String> = []
@@ -296,6 +301,16 @@ struct RobinAdminCalendarView: View {
         }
     }
 
+    private func openEditor(_ event: RobinAdminEvent) {
+        editingEvent = event
+        eventTitle = event.title
+        eventStart = event.startAt
+        eventEnd = event.allDay ? (Calendar.current.date(byAdding: .day, value: -1, to: event.endAt) ?? event.endAt) : event.endAt
+        eventAllDay = event.allDay
+        saveError = false
+        showingNewEvent = true
+    }
+
     private var selectedEvents: [RobinAdminEvent] {
         events.filter { event in
             let start = event.allDay ? Calendar.current.startOfDay(for: event.startAt) : event.startAt
@@ -313,6 +328,8 @@ struct RobinAdminCalendarView: View {
                     eventStart = Calendar.current.date(bySettingHour: 10, minute: 0, second: 0, of: selectedDay) ?? selectedDay
                     eventEnd = eventStart.addingTimeInterval(3600)
                     eventTitle = ""
+                    eventAllDay = false
+                    editingEvent = nil
                     saveError = false
                     showingNewEvent = true
                 } label: {
@@ -356,6 +373,14 @@ struct RobinAdminCalendarView: View {
                                     .foregroundStyle(RobinStyle.muted)
                             }
                             Spacer(minLength: 0)
+                            Button { openEditor(event) } label: {
+                                Image(systemName: "pencil")
+                                    .font(.system(size: 17))
+                                    .foregroundStyle(RobinStyle.navy)
+                                    .frame(width: 44, height: 44)
+                            }
+                            .buttonStyle(.plain)
+                            .accessibilityLabel("Editar \(event.title)")
                             Button { toggleReminder(for: event) } label: {
                                 Image(systemName: reminderIDs.contains(event.id) ? "bell.fill" : "bell")
                                     .font(.system(size: 18))
@@ -388,15 +413,37 @@ struct RobinAdminCalendarView: View {
                     Section("Evento") {
                         TextField("Título", text: $eventTitle)
                             .textInputAutocapitalization(.sentences)
-                        DatePicker("Empieza", selection: $eventStart, displayedComponents: [.date, .hourAndMinute])
-                        DatePicker("Termina", selection: $eventEnd, displayedComponents: [.date, .hourAndMinute])
+                        DatePicker("Empieza", selection: $eventStart, displayedComponents: eventAllDay ? [.date] : [.date, .hourAndMinute])
+                        DatePicker("Termina", selection: $eventEnd, displayedComponents: eventAllDay ? [.date] : [.date, .hourAndMinute])
+                    }
+                    if editingEvent != nil {
+                        Section {
+                            Button("Eliminar evento", role: .destructive) { confirmingDelete = true }
+                                .disabled(savingEvent)
+                        }
                     }
                     if saveError {
                         Text("No se pudo guardar en Google Calendar. Comprueba la conexión e inténtalo de nuevo.")
                             .foregroundStyle(RobinStyle.danger)
                     }
                 }
-                .navigationTitle("Nuevo evento")
+                .confirmationDialog("¿Eliminar este evento de Google Calendar?", isPresented: $confirmingDelete, titleVisibility: .visible) {
+                    Button("Eliminar evento", role: .destructive) {
+                        guard let event = editingEvent else { return }
+                        savingEvent = true
+                        Task {
+                            let deleted = await onDelete(event)
+                            savingEvent = false
+                            if deleted {
+                                UNUserNotificationCenter.current().removePendingNotificationRequests(withIdentifiers: [reminderIdentifier(event)])
+                                reminderIDs.remove(event.id)
+                                UserDefaults.standard.set(Array(reminderIDs), forKey: reminderStoreKey)
+                                showingNewEvent = false
+                            } else { saveError = true }
+                        }
+                    }
+                }
+                .navigationTitle(editingEvent == nil ? "Nuevo evento" : "Editar evento")
                 .navigationBarTitleDisplayMode(.inline)
                 .toolbar {
                     ToolbarItem(placement: .cancellationAction) {
@@ -407,14 +454,31 @@ struct RobinAdminCalendarView: View {
                             savingEvent = true
                             saveError = false
                             Task {
-                                let saved = await onCreate(eventTitle.trimmingCharacters(in: .whitespacesAndNewlines), eventStart, eventEnd)
+                                let title = eventTitle.trimmingCharacters(in: .whitespacesAndNewlines)
+                                let saved: Bool
+                                if let editingEvent {
+                                    saved = await onUpdate(editingEvent, title, eventStart, eventEnd, eventAllDay)
+                                } else {
+                                    saved = await onCreate(title, eventStart, eventEnd)
+                                }
                                 savingEvent = false
-                                if saved { showingNewEvent = false; selectedDay = eventStart }
+                                if saved {
+                                    if let editingEvent, reminderIDs.contains(editingEvent.id) {
+                                        UNUserNotificationCenter.current().removePendingNotificationRequests(withIdentifiers: [reminderIdentifier(editingEvent)])
+                                        reminderIDs.remove(editingEvent.id)
+                                        UserDefaults.standard.set(Array(reminderIDs), forKey: reminderStoreKey)
+                                        let updated = RobinAdminEvent(id: editingEvent.id, title: title, startAt: eventStart,
+                                                                     endAt: eventEnd, allDay: eventAllDay)
+                                        if updated.startAt.addingTimeInterval(-300) > Date() { toggleReminder(for: updated) }
+                                    }
+                                    showingNewEvent = false; selectedDay = eventStart
+                                }
                                 else { saveError = true }
                             }
                         }
                         .disabled(savingEvent || eventTitle.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-                                  || eventEnd <= eventStart || eventEnd.timeIntervalSince(eventStart) > 86400)
+                                  || (eventAllDay ? Calendar.current.startOfDay(for: eventEnd) < Calendar.current.startOfDay(for: eventStart)
+                                      : eventEnd <= eventStart || eventEnd.timeIntervalSince(eventStart) > 86400))
                     }
                 }
             }

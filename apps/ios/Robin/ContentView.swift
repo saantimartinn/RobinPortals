@@ -108,7 +108,7 @@ struct ContentView: View {
                         RobinProductTabBar(sections: nativeSections, activeKey: activeNativeSection,
                                            onSelect: selectNativeSection)
                             .padding(.horizontal, 20).padding(.top, 8).padding(.bottom, 5)
-                            .background(RobinStyle.canvas)
+                            .background(RobinStyle.tabCream)
                     }
                 }
             } else if service.snapshot.isApplicationAdmin {
@@ -130,6 +130,12 @@ struct ContentView: View {
                                                onCreate: { title, start, end in
                                                    await service.createAdminEvent(title: title, start: start, end: end)
                                                },
+                                               onUpdate: { event, title, start, end, allDay in
+                                                   await service.changeAdminEvent(event, title: title, start: start, end: end, allDay: allDay)
+                                               },
+                                               onDelete: { event in
+                                                   await service.changeAdminEvent(event, title: nil, start: nil, end: nil, allDay: nil, delete: true)
+                                               },
                                                onRefresh: { Task { await refreshSession() } })
                     case .account:
                         RobinAccountView(profile: service.snapshot.profile, activeProduct: nil, isAdmin: true,
@@ -142,7 +148,7 @@ struct ContentView: View {
                 .safeAreaInset(edge: .bottom, spacing: 0) {
                     RobinAdminTabBar(selection: $activeAdminTab)
                         .padding(.horizontal, 20).padding(.top, 8).padding(.bottom, 5)
-                        .background(RobinStyle.canvas)
+                        .background(RobinStyle.tabCream)
                 }
                 .background(RobinStyle.canvas)
             } else if let profile = service.snapshot.profile {
@@ -169,7 +175,7 @@ struct ContentView: View {
                 .safeAreaInset(edge: .bottom, spacing: 0) {
                     RobinTabBar(selection: $activeTab, pendingCount: service.snapshot.notices.filter(\.isPending).count)
                         .padding(.horizontal, 20).padding(.top, 8).padding(.bottom, 5)
-                        .background(RobinStyle.canvas)
+                        .background(RobinStyle.tabCream)
                 }
                 .background(RobinStyle.canvas)
             } else {
