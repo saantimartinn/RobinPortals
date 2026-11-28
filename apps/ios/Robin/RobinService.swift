@@ -176,7 +176,7 @@ final class RobinService: ObservableObject {
                   let rawEnd = row["end"] as? String,
                   let start = withFraction.date(from: rawStart) ?? withoutFraction.date(from: rawStart) ?? dayOnly.date(from: rawStart),
                   let end = withFraction.date(from: rawEnd) ?? withoutFraction.date(from: rawEnd) ?? dayOnly.date(from: rawEnd) else { return nil }
-            return RobinAdminEvent(id: "\(index)-\(rawStart)", title: row["title"] as? String ?? "Sin título",
+            return RobinAdminEvent(id: row["id"] as? String ?? "\(index)-\(rawStart)", title: row["title"] as? String ?? "Sin título",
                                    startAt: start, endAt: end, allDay: row["allDay"] as? Bool ?? false)
         }.sorted { $0.startAt < $1.startAt }
     }

@@ -1,4 +1,5 @@
 import SwiftUI
+import UserNotifications
 
 struct RobinHomeView: View {
     let snapshot: RobinSnapshot
@@ -245,6 +246,7 @@ struct RobinAdminHomeView: View {
 }
 
 struct RobinAdminCalendarView: View {
+    let accountID: String
     let events: [RobinAdminEvent]
     let isLoading: Bool
     let hasError: Bool
@@ -257,6 +259,42 @@ struct RobinAdminCalendarView: View {
     @State private var eventEnd = Date().addingTimeInterval(3600)
     @State private var savingEvent = false
     @State private var saveError = false
+    @State private var reminderIDs: Set<String> = []
+    @State private var reminderError = false
+
+    private var reminderStoreKey: String { "robin.calendar.reminders.\(accountID)" }
+    private func reminderIdentifier(_ event: RobinAdminEvent) -> String { "robin-calendar-\(accountID)-\(event.id)" }
+
+    private func toggleReminder(for event: RobinAdminEvent) {
+        let identifier = reminderIdentifier(event)
+        if reminderIDs.contains(event.id) {
+            UNUserNotificationCenter.current().removePendingNotificationRequests(withIdentifiers: [identifier])
+            reminderIDs.remove(event.id)
+            UserDefaults.standard.set(Array(reminderIDs), forKey: reminderStoreKey)
+            return
+        }
+        let fireDate = event.startAt.addingTimeInterval(-300)
+        guard fireDate > Date() else { reminderError = true; return }
+        Task {
+            let center = UNUserNotificationCenter.current()
+            guard (try? await center.requestAuthorization(options: [.alert, .sound])) == true else {
+                reminderError = true
+                return
+            }
+            let content = UNMutableNotificationContent()
+            content.title = "Robin · Tu próximo evento"
+            content.body = "\(event.title) empieza en 5 minutos."
+            content.sound = .default
+            let components = Calendar.current.dateComponents([.year, .month, .day, .hour, .minute, .second], from: fireDate)
+            let request = UNNotificationRequest(identifier: identifier, content: content,
+                                                trigger: UNCalendarNotificationTrigger(dateMatching: components, repeats: false))
+            do {
+                try await center.add(request)
+                reminderIDs.insert(event.id)
+                UserDefaults.standard.set(Array(reminderIDs), forKey: reminderStoreKey)
+            } catch { reminderError = true }
+        }
+    }
 
     private var selectedEvents: [RobinAdminEvent] {
         events.filter { event in
@@ -317,6 +355,15 @@ struct RobinAdminCalendarView: View {
                                     .font(.custom(RobinStyle.text, size: 13))
                                     .foregroundStyle(RobinStyle.muted)
                             }
+                            Spacer(minLength: 0)
+                            Button { toggleReminder(for: event) } label: {
+                                Image(systemName: reminderIDs.contains(event.id) ? "bell.fill" : "bell")
+                                    .font(.system(size: 18))
+                                    .foregroundStyle(reminderIDs.contains(event.id) ? RobinStyle.navy : RobinStyle.muted)
+                                    .frame(width: 44, height: 44)
+                            }
+                            .buttonStyle(.plain)
+                            .accessibilityLabel(reminderIDs.contains(event.id) ? "Desactivar aviso de \(event.title)" : "Avisarme de \(event.title) cinco minutos antes")
                         }
                         .padding(15)
                         .frame(maxWidth: .infinity, alignment: .leading)
@@ -329,6 +376,12 @@ struct RobinAdminCalendarView: View {
         }
         .background(RobinStyle.canvas.ignoresSafeArea())
         .refreshable { onRefresh() }
+        .onAppear { reminderIDs = Set(UserDefaults.standard.stringArray(forKey: reminderStoreKey) ?? []) }
+        .alert("No se pudo activar el aviso", isPresented: $reminderError) {
+            Button("Aceptar", role: .cancel) {}
+        } message: {
+            Text("El evento debe empezar dentro de más de cinco minutos y Robin necesita permiso para mostrar notificaciones.")
+        }
         .sheet(isPresented: $showingNewEvent) {
             NavigationStack {
                 Form {

@@ -36,8 +36,8 @@ exports.handler = async (event) => {
     const from = new Date(now.getTime() - 30 * 86400000).toISOString();
     const to = new Date(now.getTime() + 90 * 86400000).toISOString();
     const events = await listEvents(email, from, to);
-    return json({ from, to, events: events.map(({ summary, start, end, allDay }) => ({
-      title: summary || 'Sin título', start, end, allDay,
+    return json({ from, to, events: events.map(({ id, summary, start, end, allDay }) => ({
+      id, title: summary || 'Sin título', start, end, allDay,
     })) });
   } catch (error) {
     return serverError(error, 'admin.calendar');

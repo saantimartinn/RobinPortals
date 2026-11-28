@@ -124,7 +124,7 @@ struct ContentView: View {
                             onRefresh: { Task { await refreshSession() } }
                         )
                     case .calendar:
-                        RobinAdminCalendarView(events: service.adminEvents,
+                        RobinAdminCalendarView(accountID: service.snapshot.profile?.id ?? "admin", events: service.adminEvents,
                                                isLoading: service.isLoading,
                                                hasError: service.adminCalendarError,
                                                onCreate: { title, start, end in

@@ -107,6 +107,7 @@ async function listEvents(advisorEmail, timeMinIso, timeMaxIso) {
       const end = ev.end && (ev.end.dateTime || ev.end.date);
       if (!start || !end) return;
       items.push({
+        id: ev.id || '',
         summary: ev.summary || '',
         start,
         end,
