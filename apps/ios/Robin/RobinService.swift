@@ -139,6 +139,30 @@ final class RobinService: ObservableObject {
         adminCalendarError = false
     }
 
+    func createAdminEvent(title: String, start: Date, end: Date) async -> Bool {
+        guard snapshot.isApplicationAdmin, let url = URL(string: "/portal/api/admin/calendar", relativeTo: RobinAddress.origin)?.absoluteURL else { return false }
+        let cookies = await withCheckedContinuation { continuation in
+            WKWebsiteDataStore.default().httpCookieStore.getAllCookies { continuation.resume(returning: $0) }
+        }
+        guard let host = RobinAddress.origin.host else { return false }
+        let hostCookies = cookies.filter {
+            let domain = $0.domain.trimmingCharacters(in: CharacterSet(charactersIn: ".")).lowercased()
+            return host == domain || host.hasSuffix("." + domain)
+        }
+        var request = URLRequest(url: url)
+        request.httpMethod = "POST"
+        request.timeoutInterval = 20
+        request.httpShouldHandleCookies = false
+        request.setValue(hostCookies.map { "\($0.name)=\($0.value)" }.joined(separator: "; "), forHTTPHeaderField: "Cookie")
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        request.setValue(RobinAddress.origin.absoluteString, forHTTPHeaderField: "Origin")
+        request.httpBody = try? JSONSerialization.data(withJSONObject: ["title": title, "start": start.ISO8601Format(), "end": end.ISO8601Format()])
+        guard let (_, response) = try? await URLSession.shared.data(for: request),
+              let response = response as? HTTPURLResponse, response.statusCode == 201 else { return false }
+        await refresh()
+        return true
+    }
+
     private func parseAdminEvents(_ calendar: [String: Any]) -> [RobinAdminEvent] {
         let withFraction = ISO8601DateFormatter()
         withFraction.formatOptions = [.withInternetDateTime, .withFractionalSeconds]

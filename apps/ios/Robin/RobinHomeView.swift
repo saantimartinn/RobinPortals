@@ -248,8 +248,15 @@ struct RobinAdminCalendarView: View {
     let events: [RobinAdminEvent]
     let isLoading: Bool
     let hasError: Bool
+    let onCreate: (String, Date, Date) async -> Bool
     let onRefresh: () -> Void
     @State private var selectedDay = Date()
+    @State private var showingNewEvent = false
+    @State private var eventTitle = ""
+    @State private var eventStart = Date()
+    @State private var eventEnd = Date().addingTimeInterval(3600)
+    @State private var savingEvent = false
+    @State private var saveError = false
 
     private var selectedEvents: [RobinAdminEvent] {
         events.filter { event in
@@ -264,6 +271,20 @@ struct RobinAdminCalendarView: View {
             VStack(alignment: .leading, spacing: 22) {
                 RobinBrandHeader()
                 RobinPageHeading(title: "Tu calendario", subtitle: "Los eventos de tu cuenta Google.")
+                Button {
+                    eventStart = Calendar.current.date(bySettingHour: 10, minute: 0, second: 0, of: selectedDay) ?? selectedDay
+                    eventEnd = eventStart.addingTimeInterval(3600)
+                    eventTitle = ""
+                    saveError = false
+                    showingNewEvent = true
+                } label: {
+                    Label("Añadir evento", systemImage: "plus")
+                        .font(.custom(RobinStyle.textSemibold, size: 15))
+                        .frame(maxWidth: .infinity, minHeight: 48)
+                }
+                .buttonStyle(.plain)
+                .foregroundStyle(RobinStyle.paper)
+                .background(RobinStyle.navy, in: RoundedRectangle(cornerRadius: 11))
                 DatePicker("Selecciona un día", selection: $selectedDay, displayedComponents: .date)
                     .datePickerStyle(.graphical)
                     .tint(RobinStyle.navy)
@@ -308,5 +329,42 @@ struct RobinAdminCalendarView: View {
         }
         .background(RobinStyle.canvas.ignoresSafeArea())
         .refreshable { onRefresh() }
+        .sheet(isPresented: $showingNewEvent) {
+            NavigationStack {
+                Form {
+                    Section("Evento") {
+                        TextField("Título", text: $eventTitle)
+                            .textInputAutocapitalization(.sentences)
+                        DatePicker("Empieza", selection: $eventStart, displayedComponents: [.date, .hourAndMinute])
+                        DatePicker("Termina", selection: $eventEnd, displayedComponents: [.date, .hourAndMinute])
+                    }
+                    if saveError {
+                        Text("No se pudo guardar en Google Calendar. Comprueba la conexión e inténtalo de nuevo.")
+                            .foregroundStyle(RobinStyle.danger)
+                    }
+                }
+                .navigationTitle("Nuevo evento")
+                .navigationBarTitleDisplayMode(.inline)
+                .toolbar {
+                    ToolbarItem(placement: .cancellationAction) {
+                        Button("Cancelar") { showingNewEvent = false }
+                    }
+                    ToolbarItem(placement: .confirmationAction) {
+                        Button(savingEvent ? "Guardando…" : "Guardar") {
+                            savingEvent = true
+                            saveError = false
+                            Task {
+                                let saved = await onCreate(eventTitle.trimmingCharacters(in: .whitespacesAndNewlines), eventStart, eventEnd)
+                                savingEvent = false
+                                if saved { showingNewEvent = false; selectedDay = eventStart }
+                                else { saveError = true }
+                            }
+                        }
+                        .disabled(savingEvent || eventTitle.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+                                  || eventEnd <= eventStart || eventEnd.timeIntervalSince(eventStart) > 86400)
+                    }
+                }
+            }
+        }
     }
 }

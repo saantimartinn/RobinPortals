@@ -173,6 +173,23 @@ async function createMeetEvent({ advisorEmail, summary, description, startAtIso,
   return { eventId: data.id, htmlLink: data.htmlLink || null, meetUrl, meetCode, transcription };
 }
 
+async function createCalendarEvent(advisorEmail, { title, start, end }) {
+  const token = await getAccessToken(advisorEmail);
+  const resp = await fetch(`${CAL_API}/calendars/primary/events`, {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      summary: title,
+      start: { dateTime: start, timeZone: 'Europe/Madrid' },
+      end: { dateTime: end, timeZone: 'Europe/Madrid' },
+      reminders: { useDefault: true },
+    }),
+  });
+  const data = await resp.json().catch(() => ({}));
+  if (!resp.ok || !data.id) throw new Error('google_create_event_error: ' + resp.status);
+  return { id: data.id, title: data.summary || title, start: data.start?.dateTime || start, end: data.end?.dateTime || end };
+}
+
 /**
  * Elimina un evento del calendario primario del asesor. Se usa como compensación
  * cuando Calendar crea el Meet pero Supabase no puede persistir la reserva.
@@ -257,6 +274,7 @@ module.exports = {
   listEvents,
   createMeetEvent,
   deleteCalendarEvent,
+  createCalendarEvent,
   listTranscriptEntries,
   getConferenceRecord,
   ...artifacts,

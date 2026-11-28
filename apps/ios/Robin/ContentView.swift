@@ -127,6 +127,9 @@ struct ContentView: View {
                         RobinAdminCalendarView(events: service.adminEvents,
                                                isLoading: service.isLoading,
                                                hasError: service.adminCalendarError,
+                                               onCreate: { title, start, end in
+                                                   await service.createAdminEvent(title: title, start: start, end: end)
+                                               },
                                                onRefresh: { Task { await refreshSession() } })
                     case .account:
                         RobinAccountView(profile: service.snapshot.profile, activeProduct: nil, isAdmin: true,
