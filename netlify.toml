@@ -316,6 +316,11 @@ to = "/.netlify/functions/portal-admin-dashboard"
 status = 200
 
 [[redirects]]
+from = "/portal/api/admin/calendar"
+to = "/.netlify/functions/portal-admin-calendar"
+status = 200
+
+[[redirects]]
 from = "/portal/api/admin/integration-snapshot"
 to = "/.netlify/functions/portal-admin-integration-snapshot"
 status = 200

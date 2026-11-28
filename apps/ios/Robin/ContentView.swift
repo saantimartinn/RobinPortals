@@ -117,14 +117,14 @@ struct ContentView: View {
                     case .home:
                         RobinAdminHomeView(
                             profile: service.snapshot.profile,
-                            bookings: service.adminBookings,
+                            events: service.adminEvents,
                             isLoading: service.isLoading,
                             onOpen: { destination in Task { await openAdminDestination(destination) } },
                             onOpenCalendar: { activeAdminTab = .calendar },
                             onRefresh: { Task { await refreshSession() } }
                         )
                     case .calendar:
-                        RobinAdminCalendarView(bookings: service.adminBookings,
+                        RobinAdminCalendarView(events: service.adminEvents,
                                                isLoading: service.isLoading,
                                                hasError: service.adminCalendarError,
                                                onRefresh: { Task { await refreshSession() } })

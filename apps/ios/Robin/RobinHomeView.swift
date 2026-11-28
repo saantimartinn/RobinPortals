@@ -157,7 +157,7 @@ struct RobinHomeView: View {
 
 struct RobinAdminHomeView: View {
     let profile: RobinProfile?
-    let bookings: [RobinAdminBooking]
+    let events: [RobinAdminEvent]
     let isLoading: Bool
     let onOpen: (RobinAdminDestination) -> Void
     let onOpenCalendar: () -> Void
@@ -220,9 +220,9 @@ struct RobinAdminHomeView: View {
                         Image(systemName: "calendar")
                             .font(.system(size: 21)).frame(width: 28)
                         VStack(alignment: .leading, spacing: 3) {
-                            Text(isLoading ? "Cargando calendario…" : bookings.isEmpty ? "Calendario al día" : "\(bookings.count) llamadas próximas")
+                            Text(isLoading ? "Cargando calendario…" : events.isEmpty ? "Calendario al día" : "\(events.count) eventos en tu calendario")
                                 .font(.custom(RobinStyle.textSemibold, size: 15))
-                            Text("Ver las reservas del equipo")
+                            Text("Ver tu Google Calendar")
                                 .font(.custom(RobinStyle.text, size: 13))
                                 .foregroundStyle(RobinStyle.muted)
                         }
@@ -245,21 +245,25 @@ struct RobinAdminHomeView: View {
 }
 
 struct RobinAdminCalendarView: View {
-    let bookings: [RobinAdminBooking]
+    let events: [RobinAdminEvent]
     let isLoading: Bool
     let hasError: Bool
     let onRefresh: () -> Void
     @State private var selectedDay = Date()
 
-    private var selectedBookings: [RobinAdminBooking] {
-        bookings.filter { Calendar.current.isDate($0.startAt, inSameDayAs: selectedDay) }
+    private var selectedEvents: [RobinAdminEvent] {
+        events.filter { event in
+            let start = event.allDay ? Calendar.current.startOfDay(for: event.startAt) : event.startAt
+            return start < Calendar.current.date(byAdding: .day, value: 1, to: Calendar.current.startOfDay(for: selectedDay))!
+                && event.endAt > Calendar.current.startOfDay(for: selectedDay)
+        }
     }
 
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 22) {
                 RobinBrandHeader()
-                RobinPageHeading(title: "Calendario", subtitle: "Llamadas programadas con tus alumnos.")
+                RobinPageHeading(title: "Tu calendario", subtitle: "Los eventos de tu cuenta Google.")
                 DatePicker("Selecciona un día", selection: $selectedDay, displayedComponents: .date)
                     .datePickerStyle(.graphical)
                     .tint(RobinStyle.navy)
@@ -268,39 +272,29 @@ struct RobinAdminCalendarView: View {
 
                 VStack(alignment: .leading, spacing: 10) {
                     RobinSectionHeading(title: selectedDay.formatted(.dateTime.weekday(.wide).day().month(.wide)))
-                    if isLoading && bookings.isEmpty {
-                        ProgressView("Cargando llamadas…").tint(RobinStyle.navy)
+                    if isLoading && events.isEmpty {
+                        ProgressView("Cargando calendario…").tint(RobinStyle.navy)
                     } else if hasError {
                         Text("No se ha podido actualizar el calendario. Desliza hacia abajo para reintentar.")
                             .font(.custom(RobinStyle.text, size: 14)).foregroundStyle(RobinStyle.muted)
-                    } else if selectedBookings.isEmpty {
-                        Text("No hay llamadas programadas para este día.")
+                    } else if selectedEvents.isEmpty {
+                        Text("No hay eventos para este día.")
                             .font(.custom(RobinStyle.text, size: 14)).foregroundStyle(RobinStyle.muted)
                             .padding(.vertical, 15)
                     }
-                    ForEach(selectedBookings) { booking in
+                    ForEach(selectedEvents) { event in
                         HStack(alignment: .top, spacing: 14) {
-                            Text(booking.startAt.formatted(.dateTime.hour().minute()))
+                            Text(event.allDay ? "Todo el día" : event.startAt.formatted(.dateTime.hour().minute()))
                                 .font(.custom(RobinStyle.textSemibold, size: 14))
                                 .foregroundStyle(RobinStyle.navy)
                                 .frame(width: 54, alignment: .leading)
                             VStack(alignment: .leading, spacing: 5) {
-                                Text(booking.student)
+                                Text(event.title)
                                     .font(.custom(RobinStyle.textSemibold, size: 15))
                                     .foregroundStyle(RobinStyle.navy)
-                                Text("\(booking.topic) · \(booking.durationMinutes) min")
+                                Text(event.allDay ? "Evento de día completo" : "Hasta las \(event.endAt.formatted(.dateTime.hour().minute()))")
                                     .font(.custom(RobinStyle.text, size: 13))
                                     .foregroundStyle(RobinStyle.muted)
-                                if booking.cancellationRequested {
-                                    Text("Solicitud de cancelación")
-                                        .font(.custom(RobinStyle.textSemibold, size: 12))
-                                        .foregroundStyle(RobinStyle.danger)
-                                }
-                                if let url = booking.joinURL {
-                                    Link("Unirse a la llamada", destination: url)
-                                        .font(.custom(RobinStyle.textSemibold, size: 13))
-                                        .foregroundStyle(RobinStyle.navy)
-                                }
                             }
                         }
                         .padding(15)

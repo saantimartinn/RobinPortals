@@ -69,6 +69,12 @@
 .admin-picker-hint { color: #687088; font-size: 12px; line-height: 1.7; margin: 14px 0; }
 .admin-picker-search { display: flex; align-items: center; border: 1px solid #DFDED2; border-radius: 12px; padding: 12px; gap: 10px; }
 .admin-picker-search input { flex: 1; min-width: 0; border: 0; background: none; font-size: 14px; }
+@media (max-width: 800px) {
+  .admin-picker-search { min-height: 48px; padding: 10px 14px; }
+  .admin-picker-search input { min-height: 44px; font-size: 16px; line-height: 1.4; }
+  .admin-picker-search input::placeholder { color: #687088; opacity: 1; }
+  .admin-picker-search:focus-within { border-color: #ECB450; box-shadow: 0 0 0 3px #ECB45033; }
+}
 .admin-picker-results { margin-top: 16px; overflow: auto; max-height: 45dvh; }
 .admin-picker-results > button { width: 100%; display: flex; align-items: center; justify-content: space-between; gap: 15px; text-align: left; padding: 14px 12px; border-radius: 10px; background: none; border: 1px solid transparent; }
 .admin-picker-results > button:hover, .admin-picker-results > button[aria-current] { background: #F6F3E0; border-color: #EDECDB; }

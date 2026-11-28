@@ -208,6 +208,10 @@
   to = "/.netlify/functions/admin-dashboard"
   status = 200
 [[redirects]]
+  from = "/api/admin/calendar"
+  to = "/.netlify/functions/admin-calendar"
+  status = 200
+[[redirects]]
   from = "/api/admin/integration-snapshot"
   to = "/.netlify/functions/admin-integration-snapshot"
   status = 200
