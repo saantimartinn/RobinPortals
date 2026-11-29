@@ -44,22 +44,41 @@ exports.handler = async (event) => {
     if (event.httpMethod === 'POST') {
       const body = parseJsonBody(event);
       const title = typeof body?.title === 'string' ? body.title.trim() : '';
-      const start = new Date(body?.start || '');
-      const end = new Date(body?.end || '');
-      if (!title || title.length > 160 || !Number.isFinite(start.getTime()) || !Number.isFinite(end.getTime())
-          || end <= start || end.getTime() - start.getTime() > 86400000) {
+      const allDay = body?.allDay === true;
+      const start = allDay ? body.start : new Date(body?.start || '');
+      const end = allDay ? body.end : new Date(body?.end || '');
+      const validDates = allDay
+        ? /^\d{4}-\d{2}-\d{2}$/.test(start) && /^\d{4}-\d{2}-\d{2}$/.test(end)
+          && Number.isFinite(Date.parse(start)) && Number.isFinite(Date.parse(end))
+          && Date.parse(end) > Date.parse(start) && Date.parse(end) - Date.parse(start) <= 31 * 86400000
+        : Number.isFinite(start.getTime()) && Number.isFinite(end.getTime()) && end > start && end - start <= 86400000;
+      if (!title || title.length > 160 || !validDates) {
         return json({ error: 'invalid_event' }, { statusCode: 400 });
       }
-      const created = await createCalendarEvent(email, { title, start: start.toISOString(), end: end.toISOString() });
+      const created = await createCalendarEvent(email, { title, start: allDay ? start : start.toISOString(), end: allDay ? end : end.toISOString(), allDay });
       return json({ event: created }, { statusCode: 201 });
     }
 
-    const now = new Date();
-    const from = new Date(now.getTime() - 30 * 86400000).toISOString();
-    const to = new Date(now.getTime() + 90 * 86400000).toISOString();
+    const month = event.queryStringParameters?.month;
+    let from;
+    let to;
+    if (month == null) {
+      const now = Date.now();
+      from = new Date(now - 30 * 86400000).toISOString();
+      to = new Date(now + 90 * 86400000).toISOString();
+    } else {
+      if (typeof month !== 'string' || !/^\d{4}-(0[1-9]|1[0-2])$/.test(month)) {
+        return json({ error: 'invalid_month' }, { statusCode: 400 });
+      }
+      const [year, number] = month.split('-').map(Number);
+      const first = new Date(Date.UTC(year, number - 1, 1));
+      const next = new Date(Date.UTC(year, number, 1));
+      from = new Date(first.getTime() - 86400000).toISOString();
+      to = new Date(next.getTime() + 86400000).toISOString();
+    }
     const events = await listEvents(email, from, to);
-    return json({ from, to, events: events.map(({ id, summary, start, end, allDay }) => ({
-      id, title: summary || 'Sin título', start, end, allDay,
+    return json({ from, to, events: events.map(({ id, recurring, summary, start, end, allDay }) => ({
+      id, recurring, title: summary || 'Sin título', start, end, allDay,
     })) });
   } catch (error) {
     return serverError(error, 'admin.calendar');

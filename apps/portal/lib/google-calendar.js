@@ -108,6 +108,7 @@ async function listEvents(advisorEmail, timeMinIso, timeMaxIso) {
       if (!start || !end) return;
       items.push({
         id: ev.id || '',
+        recurring: !!ev.recurringEventId,
         summary: ev.summary || '',
         start,
         end,
@@ -174,15 +175,15 @@ async function createMeetEvent({ advisorEmail, summary, description, startAtIso,
   return { eventId: data.id, htmlLink: data.htmlLink || null, meetUrl, meetCode, transcription };
 }
 
-async function createCalendarEvent(advisorEmail, { title, start, end }) {
+async function createCalendarEvent(advisorEmail, { title, start, end, allDay = false }) {
   const token = await getAccessToken(advisorEmail);
   const resp = await fetch(`${CAL_API}/calendars/primary/events`, {
     method: 'POST',
     headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
     body: JSON.stringify({
       summary: title,
-      start: { dateTime: start, timeZone: 'Europe/Madrid' },
-      end: { dateTime: end, timeZone: 'Europe/Madrid' },
+      start: allDay ? { date: start } : { dateTime: start, timeZone: 'Europe/Madrid' },
+      end: allDay ? { date: end } : { dateTime: end, timeZone: 'Europe/Madrid' },
       reminders: { useDefault: true },
     }),
   });

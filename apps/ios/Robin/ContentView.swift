@@ -124,10 +124,10 @@ struct ContentView: View {
                         )
                     case .calendar:
                         RobinAdminCalendarView(accountID: service.snapshot.profile?.id ?? "admin", events: service.adminEvents,
-                                               isLoading: service.isLoading,
+                                               isLoading: service.isLoading || service.adminCalendarLoading,
                                                hasError: service.adminCalendarError,
-                                               onCreate: { title, start, end in
-                                                   await service.createAdminEvent(title: title, start: start, end: end)
+                                               onCreate: { title, start, end, allDay in
+                                                   await service.createAdminEvent(title: title, start: start, end: end, allDay: allDay)
                                                },
                                                onUpdate: { event, title, start, end, allDay in
                                                    await service.changeAdminEvent(event, title: title, start: start, end: end, allDay: allDay)
@@ -135,6 +135,7 @@ struct ContentView: View {
                                                onDelete: { event in
                                                    await service.changeAdminEvent(event, title: nil, start: nil, end: nil, allDay: nil, delete: true)
                                                },
+                                               onSelectMonth: { date in Task { await service.loadAdminCalendar(for: date) } },
                                                onRefresh: { Task { await refreshSession() } })
                     case .account:
                         RobinAccountView(profile: service.snapshot.profile, activeProduct: nil, isAdmin: true,

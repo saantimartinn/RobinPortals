@@ -250,9 +250,10 @@ struct RobinAdminCalendarView: View {
     let events: [RobinAdminEvent]
     let isLoading: Bool
     let hasError: Bool
-    let onCreate: (String, Date, Date) async -> Bool
+    let onCreate: (String, Date, Date, Bool) async -> Bool
     let onUpdate: (RobinAdminEvent, String, Date, Date, Bool) async -> Bool
     let onDelete: (RobinAdminEvent) async -> Bool
+    let onSelectMonth: (Date) -> Void
     let onRefresh: () -> Void
     @State private var selectedDay = Date()
     @State private var showingNewEvent = false
@@ -265,17 +266,26 @@ struct RobinAdminCalendarView: View {
     @State private var savingEvent = false
     @State private var saveError = false
     @State private var reminderIDs: Set<String> = []
+    @State private var reminderRecords: [String: String] = [:]
     @State private var reminderError = false
 
     private var reminderStoreKey: String { "robin.calendar.reminders.\(accountID)" }
+    private var reminderRecordsKey: String { "robin.calendar.reminderRecords.\(accountID)" }
     private func reminderIdentifier(_ event: RobinAdminEvent) -> String { "robin-calendar-\(accountID)-\(event.id)" }
+    private func reminderRecord(_ event: RobinAdminEvent) -> String { "\(event.startAt.timeIntervalSince1970)|\(event.title)" }
+
+    private func removeReminder(_ eventID: String) {
+        UNUserNotificationCenter.current().removePendingNotificationRequests(withIdentifiers: ["robin-calendar-\(accountID)-\(eventID)"])
+        reminderIDs.remove(eventID)
+        reminderRecords.removeValue(forKey: eventID)
+        UserDefaults.standard.set(Array(reminderIDs), forKey: reminderStoreKey)
+        UserDefaults.standard.set(reminderRecords, forKey: reminderRecordsKey)
+    }
 
     private func toggleReminder(for event: RobinAdminEvent) {
         let identifier = reminderIdentifier(event)
         if reminderIDs.contains(event.id) {
-            UNUserNotificationCenter.current().removePendingNotificationRequests(withIdentifiers: [identifier])
-            reminderIDs.remove(event.id)
-            UserDefaults.standard.set(Array(reminderIDs), forKey: reminderStoreKey)
+            removeReminder(event.id)
             return
         }
         let fireDate = event.startAt.addingTimeInterval(-300)
@@ -296,8 +306,29 @@ struct RobinAdminCalendarView: View {
             do {
                 try await center.add(request)
                 reminderIDs.insert(event.id)
+                reminderRecords[event.id] = reminderRecord(event)
                 UserDefaults.standard.set(Array(reminderIDs), forKey: reminderStoreKey)
+                UserDefaults.standard.set(reminderRecords, forKey: reminderRecordsKey)
             } catch { reminderError = true }
+        }
+    }
+
+    private func reconcileReminders() {
+        guard !hasError && !isLoading else { return }
+        let byID = Dictionary(uniqueKeysWithValues: events.map { ($0.id, $0) })
+        for id in reminderIDs {
+            if let event = byID[id] {
+                if event.startAt.addingTimeInterval(-300) <= Date() {
+                    removeReminder(id)
+                } else if reminderRecords[id] != reminderRecord(event) {
+                    removeReminder(id)
+                    if event.startAt.addingTimeInterval(-300) > Date() { toggleReminder(for: event) }
+                }
+            } else if let stored = reminderRecords[id]?.split(separator: "|").first,
+                      let seconds = Double(stored),
+                      Calendar.current.isDate(Date(timeIntervalSince1970: seconds), equalTo: selectedDay, toGranularity: .month) {
+                removeReminder(id)
+            }
         }
     }
 
@@ -340,6 +371,15 @@ struct RobinAdminCalendarView: View {
                 .buttonStyle(.plain)
                 .foregroundStyle(RobinStyle.paper)
                 .background(RobinStyle.navy, in: RoundedRectangle(cornerRadius: 11))
+                HStack {
+                    Button { shiftMonth(-1) } label: { Label("Mes anterior", systemImage: "chevron.left").labelStyle(.iconOnly) }
+                    Spacer()
+                    Text(selectedDay.formatted(.dateTime.month(.wide).year()))
+                        .font(.custom(RobinStyle.subtitle, size: 18))
+                    Spacer()
+                    Button { shiftMonth(1) } label: { Label("Mes siguiente", systemImage: "chevron.right").labelStyle(.iconOnly) }
+                }
+                .foregroundStyle(RobinStyle.navy)
                 DatePicker("Selecciona un día", selection: $selectedDay, displayedComponents: .date)
                     .datePickerStyle(.graphical)
                     .tint(RobinStyle.navy)
@@ -348,7 +388,7 @@ struct RobinAdminCalendarView: View {
 
                 VStack(alignment: .leading, spacing: 10) {
                     RobinSectionHeading(title: selectedDay.formatted(.dateTime.weekday(.wide).day().month(.wide)))
-                    if isLoading && events.isEmpty {
+                    if isLoading {
                         ProgressView("Cargando calendario…").tint(RobinStyle.navy)
                     } else if hasError {
                         Text("No se ha podido actualizar el calendario. Desliza hacia abajo para reintentar.")
@@ -401,7 +441,18 @@ struct RobinAdminCalendarView: View {
         }
         .background(RobinStyle.canvas.ignoresSafeArea())
         .refreshable { onRefresh() }
-        .onAppear { reminderIDs = Set(UserDefaults.standard.stringArray(forKey: reminderStoreKey) ?? []) }
+        .onAppear {
+            reminderIDs = Set(UserDefaults.standard.stringArray(forKey: reminderStoreKey) ?? [])
+            reminderRecords = UserDefaults.standard.dictionary(forKey: reminderRecordsKey) as? [String: String] ?? [:]
+            reconcileReminders()
+        }
+        .onChange(of: events.map { "\($0.id)-\($0.startAt.timeIntervalSince1970)-\($0.title)" }) { _, _ in
+            reconcileReminders()
+        }
+        .onChange(of: isLoading) { _, loading in if !loading { reconcileReminders() } }
+        .onChange(of: selectedDay) { old, new in
+            if !Calendar.current.isDate(old, equalTo: new, toGranularity: .month) { onSelectMonth(new) }
+        }
         .alert("No se pudo activar el aviso", isPresented: $reminderError) {
             Button("Aceptar", role: .cancel) {}
         } message: {
@@ -413,6 +464,7 @@ struct RobinAdminCalendarView: View {
                     Section("Evento") {
                         TextField("Título", text: $eventTitle)
                             .textInputAutocapitalization(.sentences)
+                        if editingEvent == nil { Toggle("Todo el día", isOn: $eventAllDay) }
                         DatePicker("Empieza", selection: $eventStart, displayedComponents: eventAllDay ? [.date] : [.date, .hourAndMinute])
                         DatePicker("Termina", selection: $eventEnd, displayedComponents: eventAllDay ? [.date] : [.date, .hourAndMinute])
                     }
@@ -427,7 +479,7 @@ struct RobinAdminCalendarView: View {
                             .foregroundStyle(RobinStyle.danger)
                     }
                 }
-                .confirmationDialog("¿Eliminar este evento de Google Calendar?", isPresented: $confirmingDelete, titleVisibility: .visible) {
+                .confirmationDialog(editingEvent?.recurring == true ? "¿Eliminar solo esta fecha de la serie?" : "¿Eliminar este evento de Google Calendar?", isPresented: $confirmingDelete, titleVisibility: .visible) {
                     Button("Eliminar evento", role: .destructive) {
                         guard let event = editingEvent else { return }
                         savingEvent = true
@@ -435,9 +487,7 @@ struct RobinAdminCalendarView: View {
                             let deleted = await onDelete(event)
                             savingEvent = false
                             if deleted {
-                                UNUserNotificationCenter.current().removePendingNotificationRequests(withIdentifiers: [reminderIdentifier(event)])
-                                reminderIDs.remove(event.id)
-                                UserDefaults.standard.set(Array(reminderIDs), forKey: reminderStoreKey)
+                                removeReminder(event.id)
                                 showingNewEvent = false
                             } else { saveError = true }
                         }
@@ -459,16 +509,14 @@ struct RobinAdminCalendarView: View {
                                 if let editingEvent {
                                     saved = await onUpdate(editingEvent, title, eventStart, eventEnd, eventAllDay)
                                 } else {
-                                    saved = await onCreate(title, eventStart, eventEnd)
+                                    saved = await onCreate(title, eventStart, eventEnd, eventAllDay)
                                 }
                                 savingEvent = false
                                 if saved {
                                     if let editingEvent, reminderIDs.contains(editingEvent.id) {
-                                        UNUserNotificationCenter.current().removePendingNotificationRequests(withIdentifiers: [reminderIdentifier(editingEvent)])
-                                        reminderIDs.remove(editingEvent.id)
-                                        UserDefaults.standard.set(Array(reminderIDs), forKey: reminderStoreKey)
+                                        removeReminder(editingEvent.id)
                                         let updated = RobinAdminEvent(id: editingEvent.id, title: title, startAt: eventStart,
-                                                                     endAt: eventEnd, allDay: eventAllDay)
+                                                                     endAt: eventEnd, allDay: eventAllDay, recurring: editingEvent.recurring)
                                         if updated.startAt.addingTimeInterval(-300) > Date() { toggleReminder(for: updated) }
                                     }
                                     showingNewEvent = false; selectedDay = eventStart
@@ -483,5 +531,10 @@ struct RobinAdminCalendarView: View {
                 }
             }
         }
+    }
+
+    private func shiftMonth(_ amount: Int) {
+        guard let next = Calendar.current.date(byAdding: .month, value: amount, to: selectedDay) else { return }
+        selectedDay = next
     }
 }

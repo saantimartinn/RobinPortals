@@ -16,6 +16,7 @@ struct RobinAdminEvent: Identifiable {
     let startAt: Date
     let endAt: Date
     let allDay: Bool
+    let recurring: Bool
 }
 
 struct RobinSnapshot {
@@ -33,6 +34,8 @@ final class RobinService: ObservableObject {
     @Published private(set) var isLoading = true
     @Published private(set) var adminEvents: [RobinAdminEvent] = []
     @Published private(set) var adminCalendarError = false
+    @Published private(set) var adminCalendarLoading = false
+    private var adminCalendarMonth = Calendar.current.dateComponents([.year, .month], from: Date())
     @Published var lastProduct: RobinProduct? {
         didSet {
             if let value = lastProduct?.rawValue { UserDefaults.standard.set(value, forKey: "robin.lastProduct") }
@@ -74,14 +77,7 @@ final class RobinService: ObservableObject {
         }
         if portal["is_application_admin"] as? Bool == true {
             snapshot = RobinSnapshot(profile: profile(from: portal), products: [], notices: [], noticeErrors: [], sessionExpired: false, isApplicationAdmin: true)
-            if let data = await get("/portal/api/admin/calendar", cookies: hostCookies),
-               let calendar = try? JSONSerialization.jsonObject(with: data) as? [String: Any] {
-                adminEvents = parseAdminEvents(calendar)
-                adminCalendarError = false
-            } else {
-                adminEvents = []
-                adminCalendarError = true
-            }
+            await fetchAdminCalendar(cookies: hostCookies)
             return
         }
         adminEvents = []
@@ -141,7 +137,36 @@ final class RobinService: ObservableObject {
         adminCalendarError = false
     }
 
-    func createAdminEvent(title: String, start: Date, end: Date) async -> Bool {
+    func loadAdminCalendar(for date: Date) async {
+        adminCalendarMonth = Calendar.current.dateComponents([.year, .month], from: date)
+        let cookies = await withCheckedContinuation { continuation in
+            WKWebsiteDataStore.default().httpCookieStore.getAllCookies { continuation.resume(returning: $0) }
+        }
+        guard let host = RobinAddress.origin.host else { return }
+        await fetchAdminCalendar(cookies: cookies.filter {
+            let domain = $0.domain.trimmingCharacters(in: CharacterSet(charactersIn: ".")).lowercased()
+            return host == domain || host.hasSuffix("." + domain)
+        })
+    }
+
+    private func fetchAdminCalendar(cookies: [HTTPCookie]) async {
+        guard let year = adminCalendarMonth.year, let month = adminCalendarMonth.month else { return }
+        adminCalendarLoading = true
+        let path = String(format: "/portal/api/admin/calendar?month=%04d-%02d", year, month)
+        let data = await get(path, cookies: cookies)
+        guard adminCalendarMonth.year == year && adminCalendarMonth.month == month else { return }
+        adminCalendarLoading = false
+        if let data,
+           let calendar = try? JSONSerialization.jsonObject(with: data) as? [String: Any] {
+            adminEvents = parseAdminEvents(calendar)
+            adminCalendarError = false
+        } else {
+            adminCalendarError = true
+            adminEvents = []
+        }
+    }
+
+    func createAdminEvent(title: String, start: Date, end: Date, allDay: Bool) async -> Bool {
         guard snapshot.isApplicationAdmin, let url = URL(string: "/portal/api/admin/calendar", relativeTo: RobinAddress.origin)?.absoluteURL else { return false }
         let cookies = await withCheckedContinuation { continuation in
             WKWebsiteDataStore.default().httpCookieStore.getAllCookies { continuation.resume(returning: $0) }
@@ -158,7 +183,17 @@ final class RobinService: ObservableObject {
         request.setValue(hostCookies.map { "\($0.name)=\($0.value)" }.joined(separator: "; "), forHTTPHeaderField: "Cookie")
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
         request.setValue(RobinAddress.origin.absoluteString, forHTTPHeaderField: "Origin")
-        request.httpBody = try? JSONSerialization.data(withJSONObject: ["title": title, "start": start.ISO8601Format(), "end": end.ISO8601Format()])
+        var body: [String: Any] = ["title": title, "allDay": allDay]
+        if allDay {
+            let formatter = DateFormatter()
+            formatter.dateFormat = "yyyy-MM-dd"
+            body["start"] = formatter.string(from: start)
+            body["end"] = formatter.string(from: Calendar.current.date(byAdding: .day, value: 1, to: end) ?? end)
+        } else {
+            body["start"] = start.ISO8601Format()
+            body["end"] = end.ISO8601Format()
+        }
+        request.httpBody = try? JSONSerialization.data(withJSONObject: body)
         guard let (_, response) = try? await URLSession.shared.data(for: request),
               let response = response as? HTTPURLResponse, response.statusCode == 201 else { return false }
         await refresh()
@@ -265,7 +300,8 @@ final class RobinService: ObservableObject {
                   let start = withFraction.date(from: rawStart) ?? withoutFraction.date(from: rawStart) ?? dayOnly.date(from: rawStart),
                   let end = withFraction.date(from: rawEnd) ?? withoutFraction.date(from: rawEnd) ?? dayOnly.date(from: rawEnd) else { return nil }
             return RobinAdminEvent(id: row["id"] as? String ?? "\(index)-\(rawStart)", title: row["title"] as? String ?? "Sin título",
-                                   startAt: start, endAt: end, allDay: row["allDay"] as? Bool ?? false)
+                                   startAt: start, endAt: end, allDay: row["allDay"] as? Bool ?? false,
+                                   recurring: row["recurring"] as? Bool ?? false)
         }.sorted { $0.startAt < $1.startAt }
     }
 
