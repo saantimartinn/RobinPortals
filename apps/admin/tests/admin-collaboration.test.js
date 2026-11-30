@@ -58,17 +58,27 @@ test('las cuentas existentes no reciben tutorial al vincularse y solo su PRO pue
   assert.equal(state.steps.some(step=>step.id==='analytics.sales'),false);
   assert.equal(state.steps.some(step=>step.id==='home.students'),true);
 });
-test('un tutorial no se puede finalizar anticipadamente; reanuda, completa y se reactiva por revisión',async()=>{
+for(const portal of ['admin','portal','robinjr','community'])test(`el tutorial de ${portal} permite avanzar, volver, reanudar, completar y reactivarse sin saltar pasos`,async()=>{
   const {db}=setup();await link(db);await changeCollaboration(db,pro,{action:'tutorial',admin_id:admin.id});
-  let state=await tutorialState(db,admin,{portal:'admin'});
-  await assert.rejects(tutorialState(db,admin,{portal:'admin',step:0,revision:state.revision,complete:true},true),/tutorial_incomplete/);
-  state=await tutorialState(db,admin,{portal:'admin',step:0,revision:state.revision},true);
-  assert.equal((await tutorialState(db,admin,{portal:'admin'})).step,1);
-  await assert.rejects(tutorialState(db,admin,{portal:'admin',step:0,revision:state.revision},true),/tutorial_changed/);
-  while(state.step<state.steps.length-1)state=await tutorialState(db,admin,{portal:'admin',step:state.step,revision:state.revision},true);
-  assert.equal((await tutorialState(db,admin,{portal:'admin',step:state.step,revision:state.revision,complete:true},true)).required,false);
+  let state=await tutorialState(db,admin,{portal});
+  await assert.rejects(tutorialState(db,admin,{portal,step:0,revision:state.revision,complete:true},true),/tutorial_incomplete/);
+  state=await tutorialState(db,admin,{portal,step:0,revision:state.revision,direction:'next'},true);
+  assert.equal((await tutorialState(db,admin,{portal})).step,1);
+  await assert.rejects(tutorialState(db,admin,{portal,step:0,revision:state.revision},true),/tutorial_changed/);
+  state=await tutorialState(db,admin,{portal,step:1,revision:state.revision,direction:'back'},true);
+  assert.equal(state.step,0);
+  assert.equal((await tutorialState(db,admin,{portal})).step,0);
+  while(state.step<state.steps.length-1)state=await tutorialState(db,admin,{portal,step:state.step,revision:state.revision,direction:'next'},true);
+  const completion={portal,step:state.step,revision:state.revision,direction:'next',complete:true};
+  assert.equal((await tutorialState(db,admin,completion,true)).required,false);
+  assert.equal((await tutorialState(db,admin,{portal})).required,false);
+  // A retry after losing the completion response must also release the tour.
+  assert.equal((await tutorialState(db,admin,completion,true)).required,false);
   await changeCollaboration(db,pro,{action:'tutorial',admin_id:admin.id});
-  assert.equal((await tutorialState(db,admin,{portal:'admin'})).revision,2);
+  state=await tutorialState(db,admin,{portal});
+  assert.equal(state.revision,2);
+  assert.equal(state.step,0);
+  assert.equal(state.required,true);
 });
 test('las notas se envían una vez por destinatario y nunca incluyen la transcripción bruta',async()=>{
   const {db}=setup();await link(db);await share(db);
