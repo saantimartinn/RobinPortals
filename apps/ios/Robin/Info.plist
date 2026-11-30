@@ -19,12 +19,16 @@
 	<key>CFBundleShortVersionString</key>
 	<string>0.1.0</string>
 	<key>CFBundleVersion</key>
-	<string>1</string>
+	<string>$(CURRENT_PROJECT_VERSION)</string>
 	<key>NSAppTransportSecurity</key>
 	<dict>
 		<key>NSAllowsLocalNetworking</key>
 		<true/>
 	</dict>
+	<key>NSLocalNetworkUsageDescription</key>
+	<string>Robin necesita acceder al servidor local durante las pruebas de desarrollo.</string>
+	<key>RobinLocalPortalURL</key>
+	<string>$(ROBIN_LOCAL_PORTAL_URL)</string>
 	<key>NSCameraUsageDescription</key>
 	<string>Robin necesita la cámara para fotografiar el DNI o pasaporte del alumno.</string>
 	<key>NSFaceIDUsageDescription</key>

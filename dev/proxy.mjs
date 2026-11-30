@@ -5,6 +5,20 @@ import net from 'node:net';
 
 const PORT = Number(process.env.ROBIN_PROXY_PORT || 8888);
 const APPS_PORT = Number(process.env.ROBIN_APPS_PORT || 8889);
+const HOST = process.env.ROBIN_PROXY_HOST || '127.0.0.1';
+const LOCAL_ORIGIN = `http://${HOST}:${PORT}`;
+const ALLOWED_LOCAL_ORIGIN = `http://localhost:${PORT}`;
+
+function localRequestHeaders(headers) {
+  const out = { ...headers };
+  if (out.origin === LOCAL_ORIGIN) out.origin = ALLOWED_LOCAL_ORIGIN;
+  for (const name of ['referer', 'referrer']) {
+    if (out[name]?.startsWith(`${LOCAL_ORIGIN}/`)) {
+      out[name] = out[name].replace(LOCAL_ORIGIN, ALLOWED_LOCAL_ORIGIN);
+    }
+  }
+  return out;
+}
 
 // The CSP asks browsers to upgrade to https, which a plain-http local server cannot serve.
 function localHeaders(headers) {
@@ -23,7 +37,7 @@ const server = http.createServer((request, response) => {
     port,
     path: request.url,
     method: request.method,
-    headers: request.headers,
+    headers: localRequestHeaders(request.headers),
   }, (result) => {
     response.writeHead(result.statusCode || 502, localHeaders(result.headers));
     result.pipe(response);
@@ -49,6 +63,6 @@ server.on('upgrade', (request, client, head) => {
   client.on('error', () => upstream.destroy());
 });
 
-server.listen(PORT, '127.0.0.1', () => {
-  console.log(`[proxy] http://localhost:${PORT} -> apps :${APPS_PORT}`);
+server.listen(PORT, HOST, () => {
+  console.log(`[proxy] http://${HOST}:${PORT} -> apps :${APPS_PORT}`);
 });

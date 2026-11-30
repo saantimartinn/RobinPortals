@@ -94,7 +94,7 @@ struct RobinInboxView: View {
                     ForEach(RobinProduct.allCases.filter { product in visibleNotices.contains { $0.product == product } }) { product in
                         VStack(alignment: .leading, spacing: 10) {
                             HStack(spacing: 8) {
-                                RobinProductLogo(product: product, size: 34)
+                                RobinProductLogo(product: product, size: 34, showsBackground: false)
                                 Text(product.title)
                                     .font(.custom(RobinStyle.subtitle, size: 17))
                                     .foregroundStyle(RobinStyle.muted)
@@ -150,7 +150,7 @@ struct RobinInboxView: View {
         } label: {
             HStack(spacing: 7) {
                 if let product {
-                    RobinProductLogo(product: product, size: 23)
+                    RobinProductLogo(product: product, size: 23, showsBackground: false)
                 }
                 Text(title).font(.custom(RobinStyle.textSemibold, size: 13))
                     .lineLimit(1)

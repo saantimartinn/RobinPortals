@@ -112,6 +112,7 @@ struct RobinSectionHeading: View {
 struct RobinProductLogo: View {
     let product: RobinProduct
     var size: CGFloat = 52
+    var showsBackground = true
 
     var body: some View {
         Image(product.assetName)
@@ -119,8 +120,9 @@ struct RobinProductLogo: View {
             .scaledToFit()
             .frame(width: size, height: size)
             .clipShape(RoundedRectangle(cornerRadius: size * 0.24, style: .continuous))
-            .padding(size * 0.1)
-            .background(RobinStyle.soft, in: RoundedRectangle(cornerRadius: size * 0.32, style: .continuous))
+            .padding(showsBackground ? size * 0.1 : 0)
+            .background(showsBackground ? RobinStyle.soft : .clear,
+                        in: RoundedRectangle(cornerRadius: size * 0.32, style: .continuous))
             .accessibilityHidden(true)
     }
 }

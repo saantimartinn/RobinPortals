@@ -3,7 +3,7 @@ import { t, useLocale, LanguageSelector } from "../../../../packages/i18n/react.
 // Resolves the current session and chooses the student or staff portal.
 import React, { useEffect, useRef, useState } from "react";
 import { loginUrl, ROBIN_LINKS } from "../../../../packages/portal-nav/links.js";
-import { AlertCircle, Loader2 } from "lucide-react";
+import { AlertCircle, Eye, EyeOff, Loader2 } from "lucide-react";
 import robinWordmark from "./assets/robin-wordmark.png";
 import robinJrArt from "../../../../packages/brand/assets/robin-jr.svg";
 import robinStudentArt from "../../../../packages/brand/assets/robin-student.svg";
@@ -393,9 +393,10 @@ const STAGES = [
 ];
 
 function LoginScreen({ onLogin }) {
-  useLocale();
+  const language = useLocale();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
   const [recoveryOpen, setRecoveryOpen] = useState(false);
@@ -406,17 +407,19 @@ function LoginScreen({ onLogin }) {
     if (!bridge) return;
     const onStatus = (event) => setBiometryName(event.detail?.available === true ? event.detail.method : null);
     window.addEventListener("robin-native-auth-status", onStatus);
+    sendNativeAuthEvent({ action: "loginRequired" });
     sendNativeAuthEvent({ action: "status" });
-    return () => window.removeEventListener("robin-native-auth-status", onStatus);
+    return () => {
+      window.removeEventListener("robin-native-auth-status", onStatus);
+    };
   }, []);
 
-  async function submit(event) {
-    event.preventDefault();
-    if (!email || !password) return;
+  async function submitCredentials(username, secret) {
+    if (!username || !secret) return;
     setLoading(true);
     setError("");
     try {
-      await onLogin(email, password);
+      await onLogin(username, secret);
     } catch (submitError) {
       setError(submitError.status === 401
         ? "Usuario o contraseña incorrectos."
@@ -426,6 +429,11 @@ function LoginScreen({ onLogin }) {
     } finally {
       setLoading(false);
     }
+  }
+
+  function submit(event) {
+    event.preventDefault();
+    void submitCredentials(email, password);
   }
 
   return (
@@ -453,7 +461,12 @@ function LoginScreen({ onLogin }) {
           </label>
           <label className="robin-postcard-line">
             <span>{t("Contraseña")}</span>
-            <input type="password" autoComplete="current-password" value={password} onChange={(event) => setPassword(event.target.value)} />
+            <span className="robin-password-field">
+              <input type={showPassword ? "text" : "password"} autoComplete="current-password" value={password} onChange={(event) => setPassword(event.target.value)} />
+              <button className="robin-password-toggle" type="button" onClick={() => setShowPassword((visible) => !visible)} aria-label={language === "en" ? (showPassword ? "Hide password" : "Show password") : (showPassword ? "Ocultar contraseña" : "Mostrar contraseña")} aria-pressed={showPassword}>
+                {showPassword ? <EyeOff size={19} aria-hidden="true" /> : <Eye size={19} aria-hidden="true" />}
+              </button>
+            </span>
           </label>
           {error && <p className="robin-postcard-error" role="alert"><AlertCircle className="h-4 w-4 flex-shrink-0" />{t(error)}</p>}
           <button className="robin-postcard-submit" type="submit" disabled={!email || !password || loading}>

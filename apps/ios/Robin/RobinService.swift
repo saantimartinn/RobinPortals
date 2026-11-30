@@ -28,10 +28,18 @@ struct RobinSnapshot {
     let isApplicationAdmin: Bool
 }
 
+enum RobinSessionState {
+    case unresolved
+    case authenticated
+    case signedOut
+    case unavailable
+}
+
 @MainActor
 final class RobinService: ObservableObject {
     @Published private(set) var snapshot = RobinSnapshot(profile: nil, products: [], notices: [], noticeErrors: [], sessionExpired: false, isApplicationAdmin: false)
     @Published private(set) var isLoading = true
+    @Published private(set) var sessionState = RobinSessionState.unresolved
     @Published private(set) var adminEvents: [RobinAdminEvent] = []
     @Published private(set) var adminCalendarError = false
     @Published private(set) var adminCalendarLoading = false
@@ -51,6 +59,7 @@ final class RobinService: ObservableObject {
 
     func refresh() async {
         isLoading = true
+        sessionState = .unresolved
         defer { isLoading = false }
         let cookieStore = WKWebsiteDataStore.default().httpCookieStore
         let cookies = await withCheckedContinuation { continuation in
@@ -58,6 +67,7 @@ final class RobinService: ObservableObject {
         }
         guard let host = RobinAddress.origin.host else {
             snapshot = RobinSnapshot(profile: nil, products: [], notices: [], noticeErrors: [], sessionExpired: true, isApplicationAdmin: false)
+            sessionState = .unavailable
             return
         }
         let hostCookies = cookies.filter { cookie in
@@ -65,18 +75,29 @@ final class RobinService: ObservableObject {
             let host = host.lowercased()
             return host == domain || host.hasSuffix("." + domain)
         }
-        guard !hostCookies.isEmpty else {
+        guard hostCookies.contains(where: { $0.name == "robin_portal_session" }) else {
             snapshot = RobinSnapshot(profile: nil, products: [], notices: [], noticeErrors: [], sessionExpired: true, isApplicationAdmin: false)
+            // WKHTTPCookieStore can be empty briefly while iOS restores its
+            // persistent website data at cold launch. Missing-at-first-read is
+            // therefore not proof that the user signed out.
+            sessionState = .unavailable
             return
         }
 
-        guard let portalData = await get("/portal/api/me", cookies: hostCookies),
-              let portal = try? JSONSerialization.jsonObject(with: portalData) as? [String: Any] else {
+        let portalResponse = await getPortalSession(cookies: hostCookies)
+        guard case let .success(portalData) = portalResponse else {
             snapshot = RobinSnapshot(profile: nil, products: [], notices: [], noticeErrors: [], sessionExpired: true, isApplicationAdmin: false)
+            sessionState = portalResponse == .signedOut ? .signedOut : .unavailable
+            return
+        }
+        guard let portal = try? JSONSerialization.jsonObject(with: portalData) as? [String: Any] else {
+            snapshot = RobinSnapshot(profile: nil, products: [], notices: [], noticeErrors: [], sessionExpired: true, isApplicationAdmin: false)
+            sessionState = .unavailable
             return
         }
         if portal["is_application_admin"] as? Bool == true {
             snapshot = RobinSnapshot(profile: profile(from: portal), products: [], notices: [], noticeErrors: [], sessionExpired: false, isApplicationAdmin: true)
+            sessionState = .authenticated
             await fetchAdminCalendar(cookies: hostCookies)
             return
         }
@@ -84,11 +105,18 @@ final class RobinService: ObservableObject {
         adminCalendarError = false
         guard let profile = profile(from: portal) else {
             snapshot = RobinSnapshot(profile: nil, products: [], notices: [], noticeErrors: [], sessionExpired: true, isApplicationAdmin: false)
+            sessionState = .unavailable
             return
         }
 
-        async let jr = get("/robinjr/api/me", cookies: hostCookies)
-        async let plan = get("/therobinplan/api/me", cookies: hostCookies)
+        // Each product issues its own session cookie. The app previously queried
+        // their `/api/me` routes with only the Portal cookie, so linked products
+        // looked unavailable until the user had opened them manually.
+        _ = await prepareProductSession(.robinjr, cookies: hostCookies)
+        _ = await prepareProductSession(.community, cookies: hostCookies)
+        let productCookies = await cookiesForRobinHost()
+        async let jr = get("/robinjr/api/me", cookies: productCookies)
+        async let plan = get("/therobinplan/api/me", cookies: productCookies)
         let (jrData, planData) = await (jr, plan)
         let portalAvailable: Bool
         if portal["auth_source"] as? String == "external_client" {
@@ -129,10 +157,12 @@ final class RobinService: ObservableObject {
         }
         notices.sort { $0.createdAt > $1.createdAt }
         snapshot = RobinSnapshot(profile: profile, products: products, notices: notices, noticeErrors: errors, sessionExpired: false, isApplicationAdmin: false)
+        sessionState = .authenticated
     }
 
     func reset() {
         snapshot = RobinSnapshot(profile: nil, products: [], notices: [], noticeErrors: [], sessionExpired: true, isApplicationAdmin: false)
+        sessionState = .signedOut
         adminEvents = []
         adminCalendarError = false
     }
@@ -317,27 +347,108 @@ final class RobinService: ObservableObject {
     }
 
     func issueRobinJrTicket() async -> String? {
-        let cookies = await withCheckedContinuation { continuation in
-            WKWebsiteDataStore.default().httpCookieStore.getAllCookies { continuation.resume(returning: $0) }
+        let cookies = await cookiesForRobinHost()
+        return await issueRobinJrTicket(cookies: cookies)
+    }
+
+    func prepareProductSession(_ product: RobinProduct) async -> Bool {
+        await prepareProductSession(product, cookies: cookiesForRobinHost())
+    }
+
+    private func prepareProductSession(_ product: RobinProduct, cookies: [HTTPCookie]) async -> Bool {
+        let ready: Bool
+        switch product {
+        case .portal:
+            return true
+        case .robinjr:
+            if let ticket = await issueRobinJrTicket(cookies: cookies) {
+                ready = await exchangeProductSession(
+                    "/robinjr/api/auth/sso",
+                    body: ["ticket": ticket],
+                    cookies: cookies
+                )
+            } else {
+                ready = false
+            }
+            if !ready { await deleteProductCookie(named: "robinjr_session") }
+        case .community:
+            ready = await exchangeProductSession(
+                "/therobinplan/api/auth/sso",
+                body: [:],
+                cookies: cookies
+            )
+            if !ready { await deleteProductCookie(named: "robin_subscription_session") }
         }
-        guard let host = RobinAddress.origin.host,
-              let url = URL(string: "/portal/api/auth/sso-ticket", relativeTo: RobinAddress.origin)?.absoluteURL else { return nil }
-        let hostCookies = cookies.filter { cookie in
-            let domain = cookie.domain.trimmingCharacters(in: CharacterSet(charactersIn: ".")).lowercased()
-            return host == domain || host.hasSuffix("." + domain)
-        }
+        return ready
+    }
+
+    private func issueRobinJrTicket(cookies: [HTTPCookie]) async -> String? {
+        guard let url = URL(string: "/portal/api/auth/sso-ticket", relativeTo: RobinAddress.origin)?.absoluteURL else { return nil }
         var request = URLRequest(url: url)
         request.httpMethod = "POST"
         request.timeoutInterval = 15
         request.httpShouldHandleCookies = false
-        request.setValue(hostCookies.map { "\($0.name)=\($0.value)" }.joined(separator: "; "), forHTTPHeaderField: "Cookie")
+        request.setValue(cookies.map { "\($0.name)=\($0.value)" }.joined(separator: "; "), forHTTPHeaderField: "Cookie")
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        request.setValue(RobinAddress.origin.absoluteString, forHTTPHeaderField: "Origin")
         request.httpBody = Data("{\"target\":\"robinjr\"}".utf8)
         guard let (data, response) = try? await URLSession.shared.data(for: request),
               let response = response as? HTTPURLResponse,
               (200..<300).contains(response.statusCode),
               let result = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else { return nil }
         return result["ticket"] as? String
+    }
+
+    private func exchangeProductSession(_ path: String, body: [String: String], cookies: [HTTPCookie]) async -> Bool {
+        guard let url = URL(string: path, relativeTo: RobinAddress.origin)?.absoluteURL else { return false }
+        var request = URLRequest(url: url)
+        request.httpMethod = "POST"
+        request.timeoutInterval = 15
+        request.httpShouldHandleCookies = false
+        request.setValue(cookies.map { "\($0.name)=\($0.value)" }.joined(separator: "; "), forHTTPHeaderField: "Cookie")
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        request.setValue(RobinAddress.origin.absoluteString, forHTTPHeaderField: "Origin")
+        request.httpBody = try? JSONSerialization.data(withJSONObject: body)
+        guard let (_, response) = try? await URLSession.shared.data(for: request),
+              let response = response as? HTTPURLResponse,
+              (200..<300).contains(response.statusCode) else { return false }
+
+        let headers = Dictionary(response.allHeaderFields.map {
+            (String(describing: $0.key), String(describing: $0.value))
+        }, uniquingKeysWith: { first, _ in first })
+        guard let host = RobinAddress.origin.host else { return true }
+        let newCookies = HTTPCookie.cookies(withResponseHeaderFields: headers, for: url).filter { cookie in
+            let domain = cookie.domain.trimmingCharacters(in: CharacterSet(charactersIn: ".")).lowercased()
+            return host == domain || host.hasSuffix("." + domain)
+        }
+        let cookieStore = WKWebsiteDataStore.default().httpCookieStore
+        for cookie in newCookies {
+            await withCheckedContinuation { continuation in
+                cookieStore.setCookie(cookie) { continuation.resume() }
+            }
+        }
+        return true
+    }
+
+    private func cookiesForRobinHost() async -> [HTTPCookie] {
+        let cookies = await withCheckedContinuation { continuation in
+            WKWebsiteDataStore.default().httpCookieStore.getAllCookies { continuation.resume(returning: $0) }
+        }
+        guard let host = RobinAddress.origin.host?.lowercased() else { return [] }
+        return cookies.filter { cookie in
+            let domain = cookie.domain.trimmingCharacters(in: CharacterSet(charactersIn: ".")).lowercased()
+            return host == domain || host.hasSuffix("." + domain)
+        }
+    }
+
+    private func deleteProductCookie(named name: String) async {
+        let cookies = await cookiesForRobinHost().filter { $0.name == name }
+        let cookieStore = WKWebsiteDataStore.default().httpCookieStore
+        for cookie in cookies {
+            await withCheckedContinuation { continuation in
+                cookieStore.delete(cookie) { continuation.resume() }
+            }
+        }
     }
 
     private func get(_ path: String, cookies: [HTTPCookie]) async -> Data? {
@@ -353,5 +464,29 @@ final class RobinService: ObservableObject {
             guard let response = response as? HTTPURLResponse, (200..<300).contains(response.statusCode) else { return nil }
             return data
         } catch { return nil }
+    }
+
+    private enum PortalSessionResponse: Equatable {
+        case success(Data)
+        case signedOut
+        case unavailable
+    }
+
+    private func getPortalSession(cookies: [HTTPCookie]) async -> PortalSessionResponse {
+        guard let url = URL(string: "/portal/api/me", relativeTo: RobinAddress.origin)?.absoluteURL else { return .unavailable }
+        var request = URLRequest(url: url)
+        request.httpMethod = "GET"
+        request.timeoutInterval = 15
+        request.httpShouldHandleCookies = false
+        request.setValue(cookies.map { "\($0.name)=\($0.value)" }.joined(separator: "; "), forHTTPHeaderField: "Cookie")
+        request.setValue("application/json", forHTTPHeaderField: "Accept")
+        do {
+            let (data, response) = try await URLSession.shared.data(for: request)
+            guard let response = response as? HTTPURLResponse else { return .unavailable }
+            if response.statusCode == 401 || response.statusCode == 403 { return .signedOut }
+            return (200..<300).contains(response.statusCode) ? .success(data) : .unavailable
+        } catch {
+            return .unavailable
+        }
     }
 }

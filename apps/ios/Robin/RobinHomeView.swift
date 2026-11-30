@@ -31,7 +31,7 @@ struct RobinHomeView: View {
                     Button { onOpenProduct(lastProduct) } label: {
                         HStack(spacing: 0) {
                             VStack(alignment: .leading, spacing: 12) {
-                                Text("Continuar en")
+                                Text("Continuar en:")
                                     .font(.custom(RobinStyle.text, size: 14))
                                     .foregroundStyle(RobinStyle.canvas.opacity(0.82))
                                 Text(lastProduct.title)
@@ -45,8 +45,7 @@ struct RobinHomeView: View {
                             }
                             .frame(maxWidth: .infinity, alignment: .leading)
                             .padding(.leading, 20).padding(.vertical, 18)
-                            RobinProductLogo(product: lastProduct, size: 56)
-                                .background(RobinStyle.paper)
+                            RobinProductLogo(product: lastProduct, size: 58)
                                 .padding(.trailing, 16)
                         }
                         .frame(maxWidth: .infinity, minHeight: 142)

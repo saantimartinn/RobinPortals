@@ -26,6 +26,8 @@ targets:
         UILaunchScreen: {}
         NSCameraUsageDescription: Robin necesita la cámara para fotografiar el DNI o pasaporte del alumno.
         NSFaceIDUsageDescription: Robin usa Face ID para acceder de forma segura a la contraseña guardada en este iPhone.
+        NSLocalNetworkUsageDescription: Robin necesita acceder al servidor local durante las pruebas de desarrollo.
+        RobinLocalPortalURL: "$(ROBIN_LOCAL_PORTAL_URL)"
         NSAppTransportSecurity:
           NSAllowsLocalNetworking: true
     entitlements:
@@ -39,7 +41,7 @@ targets:
         SWIFT_VERSION: "5.0"
         TARGETED_DEVICE_FAMILY: "1"
         MARKETING_VERSION: "0.1.0"
-        CURRENT_PROJECT_VERSION: "1"
+        CURRENT_PROJECT_VERSION: "6"
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
       configs:
         Debug:

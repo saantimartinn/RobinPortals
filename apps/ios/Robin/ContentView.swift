@@ -7,23 +7,40 @@ import Security
 
 enum RobinAddress {
     static var origin: URL {
+        #if DEBUG
+        if let localURL = Bundle.main.object(forInfoDictionaryKey: "RobinLocalPortalURL") as? String,
+           localURL.hasPrefix("http"), let url = URL(string: localURL) {
+            return url
+        }
+        #endif
         #if DEBUG && targetEnvironment(simulator)
-        URL(string: "http://localhost:8888")!
+        return URL(string: "http://localhost:8888")!
         #else
-        URL(string: "https://project-robin.com")!
+        return URL(string: "https://project-robin.com")!
         #endif
     }
 
     static let start: URL = {
-        origin.appending(path: "/portal/")
+        #if DEBUG
+        if origin.path.hasPrefix("/portal") { return origin }
+        #endif
+        return origin.appending(path: "/portal/")
     }()
 
     static func isInternalSite(_ url: URL) -> Bool {
         if url.scheme == "https" && (url.host == "project-robin.com" || url.host == "www.project-robin.com") {
             return true
         }
-        #if DEBUG && targetEnvironment(simulator)
+        #if DEBUG
+        if let localValue = Bundle.main.object(forInfoDictionaryKey: "RobinLocalPortalURL") as? String,
+           let localURL = URL(string: localValue), localURL.scheme == url.scheme,
+           localURL.host == url.host, localURL.port == url.port {
+            return true
+        }
+        #if targetEnvironment(simulator)
         return url.scheme == "http" && url.host == "localhost" && url.port == 8888
+        #endif
+        return false
         #else
         return false
         #endif
@@ -41,6 +58,9 @@ struct ContentView: View {
     @State private var activeAdminTab: RobinAdminTab = .home
     @State private var selectedProductURL: URL?
     @State private var activeProduct: RobinProduct?
+    @State private var didResolveInitialSession = false
+    @State private var didStartInitialSessionCheck = false
+    @State private var sessionRetryCount = 0
     @State private var activeAdminDestination: RobinAdminDestination?
     @State private var nativeSections: [RobinNativeSection] = []
     @State private var activeNativeSection = ""
@@ -57,7 +77,30 @@ struct ContentView: View {
 
     var body: some View {
         Group {
-            if let url = selectedProductURL {
+            if !didResolveInitialSession {
+                ZStack {
+                    RobinWebView(
+                        startURL: RobinAddress.start,
+                        onLoaded: handleWebViewLoaded,
+                        onError: {
+                            error = $0.localizedDescription
+                            didResolveInitialSession = true
+                        },
+                        onCreated: { webViewBox.value = $0 },
+                        onAuthMessage: handleAuthMessage
+                    )
+                    .opacity(0.01)
+                    .allowsHitTesting(false)
+                    .accessibilityHidden(true)
+
+                    Color.white.ignoresSafeArea()
+                    Image("RobinWordmark")
+                        .resizable().scaledToFit().frame(width: 100, height: 46)
+                        .accessibilityLabel("Robin")
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .background(Color.white)
+            } else if let url = selectedProductURL {
                 VStack(spacing: 0) {
                     ZStack {
                         HStack {
@@ -229,10 +272,11 @@ struct ContentView: View {
                     else { Task { await openURL(url) } }
                 }
             }
-            Task { await refreshSession() }
         }
         .onChange(of: scenePhase) { _, phase in
-            if phase == .active { Task { await refreshSession() } }
+            if phase == .active && didResolveInitialSession {
+                Task { await refreshSession() }
+            }
         }
         .alert("Guardar contraseña en este iPhone", isPresented: $showsSavePrompt) {
             Button("Ahora no", role: .cancel) { pendingCredential = nil }
@@ -258,8 +302,24 @@ struct ContentView: View {
         }
     }
 
-    @MainActor private func refreshSession() async {
+    @MainActor private func refreshSession(resolvingInitialSession: Bool = false) async {
         await service.refresh()
+        switch service.sessionState {
+        case .authenticated, .signedOut:
+            didResolveInitialSession = true
+            sessionRetryCount = 0
+        case .unavailable, .unresolved:
+            guard resolvingInitialSession, !didResolveInitialSession else { return }
+            guard sessionRetryCount < 4 else {
+                didResolveInitialSession = true
+                break
+            }
+            sessionRetryCount += 1
+            try? await Task.sleep(for: .milliseconds(350))
+            guard !didResolveInitialSession else { return }
+            await refreshSession(resolvingInitialSession: true)
+            return
+        }
         PushRegistration.active?.sessionValidated(isSignedIn: service.snapshot.profile != nil && !service.snapshot.isApplicationAdmin)
         if !service.snapshot.isApplicationAdmin, service.snapshot.profile != nil, activeProduct == nil { activeProduct = service.lastProduct }
         if !service.snapshot.isApplicationAdmin, service.snapshot.profile != nil, let pendingNotificationURL {
@@ -268,6 +328,50 @@ struct ContentView: View {
         } else if service.snapshot.profile == nil && !service.snapshot.isApplicationAdmin {
             selectedProductURL = nil
             activeProduct = nil
+        }
+    }
+
+    @MainActor private func authenticateWithBiometrics() {
+        guard !authenticating else { return }
+        authenticating = true
+        Task {
+            defer { authenticating = false }
+            do {
+                let context = LAContext()
+                var policyError: NSError?
+                guard context.canEvaluatePolicy(.deviceOwnerAuthenticationWithBiometrics, error: &policyError) else {
+                    throw RobinCredentialStore.Failure.biometryUnavailable
+                }
+                try await context.evaluatePolicy(.deviceOwnerAuthenticationWithBiometrics,
+                                                 localizedReason: "Entrar en Robin con la contraseña guardada")
+                let credential = try RobinCredentialStore.load(using: context)
+                guard let webView = webViewBox.value else { throw RobinCredentialStore.Failure.serviceUnavailable }
+                let result = try await webView.callAsyncJavaScript("""
+                    const response = await fetch('/portal/api/auth/login', {
+                        method: 'POST', credentials: 'same-origin',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({ username, password })
+                    });
+                    return response.status;
+                    """, arguments: ["username": credential.username, "password": credential.password],
+                    in: nil, contentWorld: .page)
+                let status = result as? Int ?? 0
+                guard (200..<300).contains(status) else {
+                    if status == 401 {
+                        RobinCredentialStore.delete()
+                        UserDefaults.standard.removeObject(forKey: RobinCredentialStore.savedUsernameKey)
+                        throw RobinCredentialStore.Failure.loginRejected
+                    }
+                    throw RobinCredentialStore.Failure.serviceUnavailable
+                }
+                PushRegistration.active?.attach(webView)
+                await refreshSession()
+            } catch {
+                if case RobinCredentialStore.Failure.keychain(errSecItemNotFound) = error {
+                    UserDefaults.standard.removeObject(forKey: RobinCredentialStore.savedUsernameKey)
+                }
+                authenticationError = error.localizedDescription
+            }
         }
     }
 
@@ -288,6 +392,11 @@ struct ContentView: View {
     @MainActor private func openAdminDestination(_ destination: RobinAdminDestination) async {
         guard service.snapshot.isApplicationAdmin else { return }
         var url = RobinAddress.origin.appending(path: String(destination.path.dropFirst()))
+        if let product = destination.robinProduct, product != .portal,
+           !(await service.prepareProductSession(product)) {
+            destinationError = "No se ha podido validar el acceso a \(product.title)."
+            return
+        }
         if destination == .robinjr {
             guard let ticket = await service.issueRobinJrTicket(),
                   var components = URLComponents(url: url, resolvingAgainstBaseURL: false) else {
@@ -327,7 +436,16 @@ struct ContentView: View {
                 isAdminWebView = true
             }
         }
-        if selectedProductURL == nil || !service.snapshot.isApplicationAdmin {
+        // Wait until the portal has loaded before reading WebKit's cookie
+        // store. This avoids treating cookies that have not been restored yet
+        // as a signed-out session, while letting a real login screen appear.
+        if !didResolveInitialSession && selectedProductURL == nil {
+            guard !didStartInitialSessionCheck else { return }
+            didStartInitialSessionCheck = true
+            Task { await refreshSession(resolvingInitialSession: true) }
+            return
+        }
+        if didResolveInitialSession && (selectedProductURL == nil || !service.snapshot.isApplicationAdmin) {
             Task { await refreshSession() }
         }
     }
@@ -516,6 +634,9 @@ struct ContentView: View {
         guard RobinAddress.isTrustedPortal(url) else { return }
 
         switch action {
+        case "loginRequired":
+            didResolveInitialSession = true
+            sessionRetryCount = 0
         case "status":
             sendCredentialStatus(to: webView)
         case "loginSucceeded":
@@ -537,47 +658,9 @@ struct ContentView: View {
                 pendingCredential = RobinCredential(username: username, password: password)
                 showsSavePrompt = true
             }
+            Task { await refreshSession() }
         case "authenticate":
-            guard !authenticating else { return }
-            authenticating = true
-            Task {
-                defer { authenticating = false }
-                do {
-                    let context = LAContext()
-                    var policyError: NSError?
-                    guard context.canEvaluatePolicy(.deviceOwnerAuthenticationWithBiometrics, error: &policyError) else {
-                        throw RobinCredentialStore.Failure.biometryUnavailable
-                    }
-                    try await context.evaluatePolicy(.deviceOwnerAuthenticationWithBiometrics,
-                                                     localizedReason: "Entrar en Robin con la contraseña guardada")
-                    let credential = try RobinCredentialStore.load(using: context)
-                    let result = try await webView.callAsyncJavaScript("""
-                        const response = await fetch('/portal/api/auth/login', {
-                            method: 'POST', credentials: 'same-origin',
-                            headers: { 'Content-Type': 'application/json' },
-                            body: JSON.stringify({ username, password })
-                        });
-                        return response.status;
-                        """, arguments: ["username": credential.username, "password": credential.password],
-                        in: nil, contentWorld: .page)
-                    let status = result as? Int ?? 0
-                    guard (200..<300).contains(status) else {
-                        if status == 401 {
-                            RobinCredentialStore.delete()
-                            UserDefaults.standard.removeObject(forKey: RobinCredentialStore.savedUsernameKey)
-                            throw RobinCredentialStore.Failure.loginRejected
-                        }
-                        throw RobinCredentialStore.Failure.serviceUnavailable
-                    }
-                    webView.load(URLRequest(url: RobinAddress.start))
-                    PushRegistration.active?.attach(webView)
-                } catch {
-                    if case RobinCredentialStore.Failure.keychain(errSecItemNotFound) = error {
-                        UserDefaults.standard.removeObject(forKey: RobinCredentialStore.savedUsernameKey)
-                    }
-                    authenticationError = error.localizedDescription
-                }
-            }
+            authenticateWithBiometrics()
         case "passwordChanged":
             guard let password = body["password"] as? String,
                   !password.isEmpty, password.count <= 1024,
