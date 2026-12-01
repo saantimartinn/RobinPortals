@@ -12,6 +12,8 @@ struct RobinProfile {
 
 struct RobinAdminEvent: Identifiable {
     let id: String
+    let googleID: String
+    let calendar: String
     let title: String
     let startAt: Date
     let endAt: Date
@@ -213,7 +215,7 @@ final class RobinService: ObservableObject {
         request.setValue(hostCookies.map { "\($0.name)=\($0.value)" }.joined(separator: "; "), forHTTPHeaderField: "Cookie")
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
         request.setValue(RobinAddress.origin.absoluteString, forHTTPHeaderField: "Origin")
-        var body: [String: Any] = ["title": title, "allDay": allDay]
+        var body: [String: Any] = ["title": title, "allDay": allDay, "calendar": "personal"]
         if allDay {
             let formatter = DateFormatter()
             formatter.dateFormat = "yyyy-MM-dd"
@@ -241,7 +243,7 @@ final class RobinService: ObservableObject {
             let domain = $0.domain.trimmingCharacters(in: CharacterSet(charactersIn: ".")).lowercased()
             return host == domain || host.hasSuffix("." + domain)
         }.map { "\($0.name)=\($0.value)" }.joined(separator: "; ")
-        var body: [String: Any] = ["id": event.id]
+        var body: [String: Any] = ["id": event.googleID, "calendar": event.calendar]
         if !delete, let title, let start, let end, let allDay {
             body["title"] = title
             body["allDay"] = allDay
@@ -329,7 +331,9 @@ final class RobinService: ObservableObject {
                   let rawEnd = row["end"] as? String,
                   let start = withFraction.date(from: rawStart) ?? withoutFraction.date(from: rawStart) ?? dayOnly.date(from: rawStart),
                   let end = withFraction.date(from: rawEnd) ?? withoutFraction.date(from: rawEnd) ?? dayOnly.date(from: rawEnd) else { return nil }
-            return RobinAdminEvent(id: row["id"] as? String ?? "\(index)-\(rawStart)", title: row["title"] as? String ?? "Sin título",
+            let googleID = row["id"] as? String ?? "\(index)-\(rawStart)"
+            let source = row["calendar"] as? String ?? "personal"
+            return RobinAdminEvent(id: "\(source):\(googleID)", googleID: googleID, calendar: source, title: row["title"] as? String ?? "Sin título",
                                    startAt: start, endAt: end, allDay: row["allDay"] as? Bool ?? false,
                                    recurring: row["recurring"] as? Bool ?? false)
         }.sorted { $0.startAt < $1.startAt }

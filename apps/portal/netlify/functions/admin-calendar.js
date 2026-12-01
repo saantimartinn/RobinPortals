@@ -18,13 +18,15 @@ exports.handler = async (event) => {
     if (error || !admin || !isApplicationAdmin(admin)) return json({ error: 'forbidden' }, { statusCode: 403 });
     const email = normalizeEmail(admin);
     if (!refreshTokenFor(email)) return json({ error: 'calendar_not_connected' }, { statusCode: 404 });
+    const calendarEmail = (value) => value === 'hello' ? 'hello@project-robin.com' : email;
 
     if (event.httpMethod === 'DELETE' || event.httpMethod === 'PATCH') {
       const body = parseJsonBody(event);
       const id = typeof body?.id === 'string' ? body.id : '';
+      const targetEmail = calendarEmail(body?.calendar);
       if (!/^[a-zA-Z0-9_-]{1,256}$/.test(id)) return json({ error: 'invalid_event_id' }, { statusCode: 400 });
       if (event.httpMethod === 'DELETE') {
-        await deleteCalendarEvent(email, id);
+        await deleteCalendarEvent(targetEmail, id);
         return json({ ok: true });
       }
       const title = typeof body.title === 'string' ? body.title.trim() : '';
@@ -37,7 +39,7 @@ exports.handler = async (event) => {
           && Date.parse(end) > Date.parse(start) && Date.parse(end) - Date.parse(start) <= 31 * 86400000
         : Number.isFinite(start.getTime()) && Number.isFinite(end.getTime()) && end > start && end - start <= 86400000;
       if (!title || title.length > 160 || !validDates) return json({ error: 'invalid_event' }, { statusCode: 400 });
-      await updateCalendarEvent(email, id, { title, start: allDay ? start : start.toISOString(), end: allDay ? end : end.toISOString(), allDay });
+      await updateCalendarEvent(targetEmail, id, { title, start: allDay ? start : start.toISOString(), end: allDay ? end : end.toISOString(), allDay });
       return json({ ok: true });
     }
 
@@ -76,10 +78,14 @@ exports.handler = async (event) => {
       from = new Date(first.getTime() - 86400000).toISOString();
       to = new Date(next.getTime() + 86400000).toISOString();
     }
-    const events = await listEvents(email, from, to);
-    return json({ from, to, events: events.map(({ id, recurring, summary, start, end, allDay }) => ({
-      id, recurring, title: summary || 'Sin título', start, end, allDay,
-    })) });
+    const [personal, bookings] = await Promise.all([
+      listEvents(email, from, to),
+      listEvents('hello@project-robin.com', from, to),
+    ]);
+    const serialize = (events, calendar) => events.map(({ id, recurring, summary, start, end, allDay }) => ({
+      id, calendar, recurring, title: summary || 'Sin título', start, end, allDay,
+    }));
+    return json({ from, to, events: [...serialize(personal, 'personal'), ...serialize(bookings, 'hello')] });
   } catch (error) {
     return serverError(error, 'admin.calendar');
   }

@@ -267,6 +267,8 @@ struct RobinAdminCalendarView: View {
     @State private var reminderIDs: Set<String> = []
     @State private var reminderRecords: [String: String] = [:]
     @State private var reminderError = false
+    @State private var showPersonalCalendar = true
+    @State private var showHelloCalendar = true
 
     private var reminderStoreKey: String { "robin.calendar.reminders.\(accountID)" }
     private var reminderRecordsKey: String { "robin.calendar.reminderRecords.\(accountID)" }
@@ -343,10 +345,42 @@ struct RobinAdminCalendarView: View {
 
     private var selectedEvents: [RobinAdminEvent] {
         events.filter { event in
+            guard (event.calendar == "hello" ? showHelloCalendar : showPersonalCalendar) else { return false }
             let start = event.allDay ? Calendar.current.startOfDay(for: event.startAt) : event.startAt
             return start < Calendar.current.date(byAdding: .day, value: 1, to: Calendar.current.startOfDay(for: selectedDay))!
                 && event.endAt > Calendar.current.startOfDay(for: selectedDay)
         }
+    }
+
+    private var calendarGridDays: [Date?] {
+        let calendar = Calendar.current
+        guard let monthStart = calendar.date(from: calendar.dateComponents([.year, .month], from: selectedDay)),
+              let dayRange = calendar.range(of: .day, in: .month, for: monthStart) else { return [] }
+        let leadingDays = (calendar.component(.weekday, from: monthStart) - calendar.firstWeekday + 7) % 7
+        return Array(repeating: nil, count: leadingDays) + dayRange.compactMap { day in
+            calendar.date(byAdding: .day, value: day - 1, to: monthStart)
+        }.map(Optional.some)
+    }
+
+    private var weekdaySymbols: [String] {
+        let symbols = Calendar.current.veryShortStandaloneWeekdaySymbols
+        let first = Calendar.current.firstWeekday - 1
+        return Array(symbols[first...] + symbols[..<first])
+    }
+
+    private func visibleCalendarSources(on day: Date) -> [String] {
+        let start = Calendar.current.startOfDay(for: day)
+        guard let end = Calendar.current.date(byAdding: .day, value: 1, to: start) else { return [] }
+        let sources = Set(events.compactMap { event -> String? in
+            guard event.startAt < end && event.endAt > start else { return nil }
+            if event.calendar == "hello" { return showHelloCalendar ? "hello" : nil }
+            return showPersonalCalendar ? "personal" : nil
+        })
+        return ["personal", "hello"].filter { sources.contains($0) }
+    }
+
+    private func calendarColor(_ source: String) -> Color {
+        source == "hello" ? RobinStyle.gold : RobinStyle.navy
     }
 
     var body: some View {
@@ -354,6 +388,10 @@ struct RobinAdminCalendarView: View {
             VStack(alignment: .leading, spacing: 22) {
                 RobinBrandHeader()
                 RobinPageHeading(title: "Tu calendario", subtitle: "Los eventos de tu cuenta Google.")
+                HStack(spacing: 10) {
+                    calendarToggle(title: "Mi calendario", color: calendarColor("personal"), isOn: showPersonalCalendar) { showPersonalCalendar.toggle() }
+                    calendarToggle(title: "hello@project-robin.com", color: calendarColor("hello"), isOn: showHelloCalendar) { showHelloCalendar.toggle() }
+                }
                 Button {
                     eventStart = Calendar.current.date(bySettingHour: 10, minute: 0, second: 0, of: selectedDay) ?? selectedDay
                     eventEnd = eventStart.addingTimeInterval(3600)
@@ -379,11 +417,47 @@ struct RobinAdminCalendarView: View {
                     Button { shiftMonth(1) } label: { Label("Mes siguiente", systemImage: "chevron.right").labelStyle(.iconOnly) }
                 }
                 .foregroundStyle(RobinStyle.navy)
-                DatePicker("Selecciona un día", selection: $selectedDay, displayedComponents: .date)
-                    .datePickerStyle(.graphical)
-                    .tint(RobinStyle.navy)
-                    .padding(12)
-                    .background(RobinStyle.paper, in: RoundedRectangle(cornerRadius: 16))
+                VStack(spacing: 8) {
+                    LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 0), count: 7), spacing: 4) {
+                        ForEach(Array(weekdaySymbols.enumerated()), id: \.offset) { _, symbol in
+                            Text(symbol.uppercased())
+                                .font(.custom(RobinStyle.textSemibold, size: 10))
+                                .foregroundStyle(RobinStyle.muted)
+                                .frame(maxWidth: .infinity, minHeight: 24)
+                        }
+                        ForEach(Array(calendarGridDays.enumerated()), id: \.offset) { _, date in
+                            if let date {
+                                Button { selectedDay = date } label: {
+                                    VStack(spacing: 3) {
+                                        Text(date.formatted(.dateTime.day()))
+                                            .font(.custom(RobinStyle.textSemibold, size: 13))
+                                            .foregroundStyle(Calendar.current.isDate(date, inSameDayAs: selectedDay) ? RobinStyle.paper : RobinStyle.navy)
+                                            .frame(maxWidth: .infinity, minHeight: 22)
+                                            .background {
+                                                if Calendar.current.isDate(date, inSameDayAs: selectedDay) {
+                                                    Circle().fill(RobinStyle.navy).frame(width: 30, height: 30)
+                                                }
+                                            }
+                                        HStack(spacing: 3) {
+                                            ForEach(visibleCalendarSources(on: date), id: \.self) { source in
+                                                Circle().fill(calendarColor(source)).frame(width: 4, height: 4)
+                                            }
+                                        }
+                                        .frame(height: 4)
+                                    }
+                                    .frame(maxWidth: .infinity, minHeight: 36)
+                                    .contentShape(Rectangle())
+                                }
+                                .buttonStyle(.plain)
+                                .accessibilityLabel(date.formatted(date: .complete, time: .omitted))
+                            } else {
+                                Color.clear.frame(maxWidth: .infinity, minHeight: 36)
+                            }
+                        }
+                    }
+                }
+                .padding(12)
+                .background(RobinStyle.paper, in: RoundedRectangle(cornerRadius: 16))
 
                 VStack(alignment: .leading, spacing: 10) {
                     RobinSectionHeading(title: selectedDay.formatted(.dateTime.weekday(.wide).day().month(.wide)))
@@ -407,6 +481,9 @@ struct RobinAdminCalendarView: View {
                                 Text(event.title)
                                     .font(.custom(RobinStyle.textSemibold, size: 15))
                                     .foregroundStyle(RobinStyle.navy)
+                                Text(event.calendar == "hello" ? "Consultas · hello@project-robin.com" : "Mi calendario")
+                                    .font(.custom(RobinStyle.text, size: 11))
+                                    .foregroundStyle(RobinStyle.muted)
                                 Text(event.allDay ? "Evento de día completo" : "Hasta las \(event.endAt.formatted(.dateTime.hour().minute()))")
                                     .font(.custom(RobinStyle.text, size: 13))
                                     .foregroundStyle(RobinStyle.muted)
@@ -514,7 +591,8 @@ struct RobinAdminCalendarView: View {
                                 if saved {
                                     if let editingEvent, reminderIDs.contains(editingEvent.id) {
                                         removeReminder(editingEvent.id)
-                                        let updated = RobinAdminEvent(id: editingEvent.id, title: title, startAt: eventStart,
+                                        let updated = RobinAdminEvent(id: editingEvent.id, googleID: editingEvent.googleID, calendar: editingEvent.calendar,
+                                                                     title: title, startAt: eventStart,
                                                                      endAt: eventEnd, allDay: eventAllDay, recurring: editingEvent.recurring)
                                         if updated.startAt.addingTimeInterval(-300) > Date() { toggleReminder(for: updated) }
                                     }
@@ -535,5 +613,22 @@ struct RobinAdminCalendarView: View {
     private func shiftMonth(_ amount: Int) {
         guard let next = Calendar.current.date(byAdding: .month, value: amount, to: selectedDay) else { return }
         selectedDay = next
+    }
+
+    private func calendarToggle(title: String, color: Color, isOn: Bool, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            HStack(spacing: 7) {
+                Circle().fill(isOn ? color : RobinStyle.border).frame(width: 7, height: 7)
+                Text(title)
+                .font(.custom(RobinStyle.textSemibold, size: 12))
+                .lineLimit(1)
+                .minimumScaleFactor(0.8)
+                .foregroundStyle(isOn ? RobinStyle.navy : RobinStyle.muted)
+            }
+            .frame(maxWidth: .infinity, minHeight: 42)
+            .background(RobinStyle.paper, in: RoundedRectangle(cornerRadius: 11))
+        }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(isOn ? .isSelected : [])
     }
 }
