@@ -21,16 +21,23 @@ const OAUTH_TOKEN_URL = 'https://oauth2.googleapis.com/token';
 const CAL_API = 'https://www.googleapis.com/calendar/v3';
 const MEET_API = 'https://meet.googleapis.com/v2';
 
+const BOOKING_CALENDAR = 'hello@project-robin.com';
+
 // cache de access tokens por asesor: { [email]: { token, exp } }
 const _cache = {};
 
 function isConfigured(advisorEmail) {
-  return !!(process.env.GOOGLE_CLIENT_ID && process.env.GOOGLE_CLIENT_SECRET && refreshTokenFor(advisorEmail));
+  return !!(process.env.GOOGLE_CLIENT_ID && process.env.GOOGLE_CLIENT_SECRET && calendarRefreshToken(String(advisorEmail || '').toLowerCase()));
+}
+
+function calendarRefreshToken(email) {
+  if (email === BOOKING_CALENDAR) return String(process.env.GOOGLE_REFRESH_TOKEN_HELLO || '').trim() || null;
+  return refreshTokenFor(email);
 }
 
 async function getAccessToken(advisorEmail) {
   const key = String(advisorEmail || '').toLowerCase();
-  const refresh = refreshTokenFor(key);
+  const refresh = calendarRefreshToken(key);
   if (!process.env.GOOGLE_CLIENT_ID || !process.env.GOOGLE_CLIENT_SECRET || !refresh) {
     throw new Error('google_calendar_not_configured:' + key);
   }
