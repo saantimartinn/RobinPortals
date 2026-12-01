@@ -85,6 +85,28 @@ test('background execution rejects a forged worker token, non-production never s
   } finally { if (old === undefined) delete process.env.CONTEXT; else process.env.CONTEXT = old; }
 });
 
+test('background records the failing campaign, continues the other and preserves errors during idle checks', async t => {
+  const old = process.env.CONTEXT; process.env.CONTEXT = 'production';
+  t.after(() => { if (old === undefined) delete process.env.CONTEXT; else process.env.CONTEXT = old; });
+  t.mock.method(console, 'log', () => {}); t.mock.method(console, 'error', () => {});
+  const { CAMPAIGN_IDS } = require('../lib/commercial-campaigns');
+  const writes = [];
+  const worker = handler('../netlify/functions/lead-reactivation-background', {
+    'jsonwebtoken': { verify: () => ({ run_at: '2026-12-01T22:30:00Z' }) },
+    '../lib/auth': { getJwtSecret: () => 'test-only' },
+    '../lib/lead-reactivation': {
+      rows: async query => (await query).data,
+      runReactivation: async ({ campaignId }) => { if (campaignId === CAMPAIGN_IDS[0]) throw { code: '22P02' }; return { enabled: true, sent: 0, enrolled: 0 }; },
+    },
+    '../lib/admin-supabase': { getAdminSupabase: () => ({ from: () => ({ update: value => ({ eq: async (_, campaign) => { writes.push({ ...value, campaign }); return { data: null }; } }) }) }) },
+    '../lib/webinar-email-log': { syncWebinarEmailLog: async () => {} },
+  });
+  const result = JSON.parse((await worker({ headers: { authorization: 'Bearer test' } })).body);
+  assert.equal(result.campaigns.length, 2);
+  assert.equal(writes[0].campaign, CAMPAIGN_IDS[0]); assert.equal(writes[0].last_error, '22P02');
+  assert.equal(writes[1].campaign, CAMPAIGN_IDS[1]); assert.equal('last_error' in writes[1], false);
+});
+
 test('Gmail missing read permission prevents reply scans; scanning uses metadata-only lists and includes manual outbound messages', async t => {
   const { getGmailReadAccessToken, hasLeadReply } = require('../lib/google-gmail');
   const envKeys = ['GOOGLE_CLIENT_ID', 'GOOGLE_CLIENT_SECRET', 'CRM_GMAIL_REFRESH_TOKEN'];

@@ -1,4 +1,4 @@
-// Read-only by default. Import, tests and activation require explicit flags.
+// Read-only by default. Mutations and dispatch require explicit flags.
 import { createRequire } from 'node:module';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
@@ -15,7 +15,7 @@ const { listWebBookings } = require('../lib/google-calendar');
 const { sendEmail } = require('../lib/email');
 const { CAMPAIGN_ID, TEST_TO, testIdempotencyKey } = require('../lib/lead-reactivation-content');
 const { CAMPAIGN_IDS, WEBINAR_ID, renderCommercialMessage } = require('../lib/commercial-campaigns');
-const { rows, readSettings } = require('../lib/lead-reactivation');
+const { rows, readSettings, runReactivation } = require('../lib/lead-reactivation');
 const db = getAdminSupabase();
 if (option('--import-webinar')) {
   const source = JSON.parse(readFileSync(resolve(option('--import-webinar')), 'utf8'));
@@ -44,10 +44,19 @@ if (settings.some(item => !item)) problems.push('migration_missing');
 if (!settings.find(item => item?.campaign_id === WEBINAR_ID)?.audience?.length) problems.push('webinar_audience_missing');
 const response = await fetch('https://project-robin.com/api/admin/crm/reactivation-unsubscribe?test=1', { signal: AbortSignal.timeout(15000) });
 if (!response.ok || !(await response.text()).includes('No estás inscrito')) problems.push('unsubscribe_unavailable');
-console.log(JSON.stringify({ mode: args.includes('--activate') ? 'activation-preflight' : 'read-only', problems, campaigns: settings.filter(Boolean).map(({ audience, confirmed_holanda_lead_ids, ...item }) => ({ ...item, audienceCount: audience.length })) }));
+console.log(JSON.stringify({ mode: args.includes('--run-now') ? 'dispatch-preflight' : args.includes('--activate') ? 'activation-preflight' : 'read-only', problems, campaigns: settings.filter(Boolean).map(({ audience, confirmed_holanda_lead_ids, ...item }) => ({ ...item, audienceCount: audience.length })) }));
 if (args.includes('--activate')) {
   if (!args.includes('--approve-test')) throw new Error('test_approval_required');
   if (problems.length) throw new Error('activation_blocked');
   for (const item of settings) await rows(db.from('crm_reactivation_settings').update({ enabled: true, activated_at: item.activated_at || new Date().toISOString(), updated_at: new Date().toISOString(), last_error: null }).eq('campaign_id', item.campaign_id));
   console.log(JSON.stringify({ enabled: true, emailsSent: 0, sendWindow: '20:00–20:59 Europe/Madrid', combinedDailyLimit: 90 }));
+}
+if (args.includes('--run-now')) {
+  if (problems.length) throw new Error('manual_run_blocked');
+  if (settings.some(item => !item?.enabled || !item.activated_at)) throw new Error('campaigns_not_active');
+  for (const campaignId of CAMPAIGN_IDS) {
+    const result = await runReactivation({ campaignId, runNow: true });
+    await rows(db.from('crm_reactivation_settings').update({ last_run_at: new Date().toISOString(), last_error: result.blocked || null }).eq('campaign_id', campaignId));
+    console.log(JSON.stringify({ campaignId, ...result }));
+  }
 }

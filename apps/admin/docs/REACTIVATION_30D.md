@@ -33,7 +33,10 @@ no están disponibles, el worker no envía.
 Las migraciones `202611240001_create_lead_reactivation.sql` y
 `202612010003_commercial_campaigns.sql` crean configuración, inscripciones,
 mensajes y exclusiones en la base administrativa. Se instalan desactivadas,
-con RLS y RPCs exclusivos del servicio. Importar la audiencia del webinar no
+con RLS y RPCs exclusivos del servicio.
+`202612010004_fix_commercial_lifecycle_enum.sql` corrige la comprobación de
+estados para el enum real de producción; aplicarla después de las anteriores.
+Importar la audiencia del webinar no
 crea fichas nuevas en el CRM. Una reserva actualiza la ficha existente y conserva
 su captación; el historial y contador del webinar se sincronizan con la hoja.
 Se conservan las fórmulas del contador (Y) y los controles manuales (Z):
@@ -74,6 +77,7 @@ node scripts/commercial-campaigns.mjs --env /ruta/privada/admin.env
 node scripts/commercial-campaigns.mjs --env /ruta/privada/admin.env --test
 node scripts/commercial-campaigns.mjs --env /ruta/privada/admin.env --import-webinar /ruta/privada/audiencia.json
 node scripts/commercial-campaigns.mjs --env /ruta/privada/admin.env --activate --approve-test
+node scripts/commercial-campaigns.mjs --env /ruta/privada/production.env --run-now
 ```
 
 La importación recibe `{ audience, attendees }`; cada destinatario incluye
@@ -81,6 +85,12 @@ La importación recibe `{ audience, attendees }`; cada destinatario incluye
 La activación exige conexiones, audiencia, migraciones y baja publicada. No
 manda correos directamente. Publicar las funciones y comprobar los eventos
 firmados antes de activar. Los previews no ejecutan envíos.
+
+`--run-now` despacha una campaña activa fuera del horario habitual con la fecha
+real, las mismas cuotas, exclusiones e idempotencia. Usar las credenciales de
+producción, incluido `JWT_SECRET`, para que funcionen los enlaces de baja. No
+cambia el horario del cron. Los errores se registran por campaña y una revisión
+fuera de horario no borra un fallo de envío pendiente.
 
 Validación: `npm test` en Admin y `npm run site:build` en la raíz. Los tests
 usan PGlite e integraciones simuladas; nunca envían correos reales.

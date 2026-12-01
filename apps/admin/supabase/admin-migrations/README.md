@@ -31,3 +31,7 @@ navegador.
   llamadas y eventos archivados en una transacción. Requiere las migraciones de
   historial comercial, próximos cursos, IDs legibles y mensajes anteriores.
   Aplicarla antes de publicar la nueva acción «Devolver a bandeja».
+- `202612010003_commercial_campaigns.sql`: webinar, calendario comercial,
+  exclusiones entre campañas y cuota conjunta de 90 correos diarios.
+- `202612010004_fix_commercial_lifecycle_enum.sql`: comprueba los estados del
+  CRM convirtiendo el enum a texto; aplicar después de la migración comercial.

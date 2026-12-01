@@ -60,8 +60,8 @@ function activeBooking(bookings, email, now) {
   return bookings.find(booking => (booking.emails || []).some(value => normalizeEmail(value) === email) && Date.parse(booking.end || booking.start) >= now.getTime());
 }
 
-// Called by the scheduled function only. All provider failures fail closed.
-async function runReactivation({ now = new Date(), db = getAdminSupabase(), calendar = listWebBookings, readToken = getGmailReadAccessToken, reply = hasLeadReply, mailer = sendEmail, campaignId = CAMPAIGN_ID, sheetControls = readWebinarControls } = {}) {
+// Scheduled worker and explicit operator dispatch. Provider failures fail closed.
+async function runReactivation({ now = new Date(), db = getAdminSupabase(), calendar = listWebBookings, readToken = getGmailReadAccessToken, reply = hasLeadReply, mailer = sendEmail, campaignId = CAMPAIGN_ID, sheetControls = readWebinarControls, runNow = false } = {}) {
   const settings = await readSettings(db, campaignId);
   if (!settings || !settings.enabled || !settings.activated_at) return { enabled: false, sent: 0 };
   const webinar = campaignId === WEBINAR_ID ? settings : await readSettings(db, WEBINAR_ID);
@@ -118,7 +118,8 @@ async function runReactivation({ now = new Date(), db = getAdminSupabase(), cale
   }
   if (!process.env.RESEND_WEBHOOK_SECRET) return { enabled: true, sent: 0, booked, stopped, blocked: 'email_events_not_configured' };
   let enrolled = 0;
-  if (isSendTurn(now) && (!settings.ends_on || madridDate(now) <= settings.ends_on)) {
+  const sendTurn = runNow || isSendTurn(now);
+  if (sendTurn && (!settings.ends_on || madridDate(now) <= settings.ends_on)) {
     const leads = campaignId === WEBINAR_ID ? (settings.audience || []).map(item => {
       const current = matchingLead(normalizeEmail(item.email));
       return { ...(current || {}), id: current?.id || null, name: current?.name || item.name, email: item.email, source_payload: { ...current?.source_payload, course: item.course, interests: item.interests, campaign_name: 'Webinar 21-11' }, source_row: item.source_row };
@@ -144,7 +145,7 @@ async function runReactivation({ now = new Date(), db = getAdminSupabase(), cale
     if (await reply({ email: item.email, since, accessToken: token, includeOutbound: true })) { await stop(item, 'email_contact'); continue; }
     const messages = await rows(db.from('crm_lead_reactivation_messages').select('*').eq('enrollment_id', item.id).order('message_number'));
     const retrying = messages.some(message => message.status === 'sending' && message.first_attempt_at && now.getTime() - Date.parse(message.first_attempt_at) < 23 * 3600000);
-    if (!isSendTurn(now) && !retrying) continue;
+    if (!sendTurn && !retrying) continue;
     const rejected = messages.find(message => ['bounced', 'complained', 'suppressed', 'failed'].includes(message.delivery_status));
     if (rejected) { await rpc(db, 'suppress_reactivation_email', { p_email: item.email, p_reason: rejected.delivery_status }); continue; }
     const next = messages.find(message => message.status !== 'sent');

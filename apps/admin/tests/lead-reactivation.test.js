@@ -10,14 +10,17 @@ const { syncWebinarEmailLog } = require('../lib/webinar-email-log');
 
 const migration = readFileSync(require.resolve('../supabase/admin-migrations/202611240001_create_lead_reactivation.sql'), 'utf8');
 const campaignsMigration = readFileSync(require.resolve('../supabase/admin-migrations/202612010003_commercial_campaigns.sql'), 'utf8');
+const lifecycleMigration = readFileSync(require.resolve('../supabase/admin-migrations/202612010004_fix_commercial_lifecycle_enum.sql'), 'utf8');
 async function database() {
   const db = new PGlite();
   await db.exec(`create role anon; create role authenticated; create role service_role;
-    create table crm_leads(id uuid primary key default gen_random_uuid(), name text, email text, source_payload jsonb default '{}', crm_stage text default 'Por contactar', owner_names text[] default '{}', contact_at timestamptz, inside_at timestamptz, lifecycle text, source_created_at timestamptz default now() - interval '60 days', created_at timestamptz default now(), is_test boolean default false, campaign_notion_urls text[] default '{}');
+    create type crm_lead_lifecycle as enum ('LOST 25-26','LOST','26-27','INSIDE','28-29','27-28','año que viene','25-26');
+    create table crm_leads(id uuid primary key default gen_random_uuid(), name text, email text, source_payload jsonb default '{}', crm_stage text default 'Por contactar', owner_names text[] default '{}', contact_at timestamptz, inside_at timestamptz, lifecycle crm_lead_lifecycle, source_created_at timestamptz default now() - interval '60 days', created_at timestamptz default now(), is_test boolean default false, campaign_notion_urls text[] default '{}');
     create table crm_lead_calls(id uuid default gen_random_uuid(), lead_id uuid);
   `);
   await db.exec(migration);
   await db.exec(campaignsMigration);
+  await db.exec(lifecycleMigration);
   await db.exec("update crm_reactivation_settings set starts_on=current_date-365,ends_on=current_date+365");
   return db;
 }
@@ -70,6 +73,7 @@ test('SQL migration is repeatable, starts disabled, deduplicates lead/email and 
   try {
     await db.exec(migration);
     await db.exec(campaignsMigration);
+    await db.exec(lifecycleMigration);
     await db.exec("update crm_reactivation_settings set starts_on=current_date-365,ends_on=current_date+365");
     const id = await lead(db, 'one');
     assert.equal(await enroll(db, id, 'one@example.org'), null);
@@ -88,6 +92,40 @@ test('SQL migration is repeatable, starts disabled, deduplicates lead/email and 
     await assert.rejects(db.query('select stop_lead_reactivation($1,$2)', [enrollment, 'unsafe']), /permission denied/);
     await db.exec('reset role');
   } finally { await db.close(); }
+});
+
+test('commercial eligibility accepts null and active enum values while blocking lost and inside leads', async () => {
+  const db = await database();
+  try {
+    const id = await lead(db, 'enum');
+    for (const lifecycle of [null, '26-27', 'LOST', 'LOST 25-26', 'INSIDE']) {
+      await db.query('update crm_leads set lifecycle=$1 where id=$2', [lifecycle, id]);
+      const { rows } = await db.query('select commercial_lead_block($1,$2,$3) as reason', ['enum@example.org', id, CAMPAIGN_ID]);
+      assert.equal(rows[0].reason, lifecycle?.match(/^(LOST|INSIDE)/) ? 'closed_or_contacted' : null);
+    }
+  } finally { await db.close(); }
+});
+
+test('explicit dispatch works outside the window without bypassing daily quota or duplicating a send', async () => {
+  const db = await database();
+  const saved = { RESEND_API_KEY: process.env.RESEND_API_KEY, RESEND_WEBHOOK_SECRET: process.env.RESEND_WEBHOOK_SECRET, JWT_SECRET: process.env.JWT_SECRET };
+  Object.assign(process.env, { RESEND_API_KEY: 'fake', RESEND_WEBHOOK_SECRET: 'fake', JWT_SECRET: 'test-secret' });
+  try {
+    await enable(db);
+    await db.query('update crm_reactivation_settings set daily_limit=1 where campaign_id=$1', [CAMPAIGN_ID]);
+    await lead(db, 'manual-one'); await lead(db, 'manual-two');
+    const now = new Date(Date.now() - 2 * 86400000); now.setUTCHours(22, 30, 0, 0);
+    const payloads = [];
+    const options = { now, db: client(db), calendar: async () => [], readToken: async () => 'fake', reply: async () => false, mailer: async payload => { payloads.push(payload); return { sent: true, id: 'manual-provider' }; } };
+    assert.equal((await runReactivation(options)).enrolled, 0);
+    assert.equal((await runReactivation({ ...options, runNow: true })).sent, 1);
+    assert.equal((await runReactivation({ ...options, runNow: true })).sent, 0);
+    assert.equal(payloads.length, 1);
+    assert.equal((await db.query("select count(*)::int as n from crm_lead_reactivation_messages where status='sent'")).rows[0].n, 1);
+  } finally {
+    for (const [key, value] of Object.entries(saved)) { if (value === undefined) delete process.env[key]; else process.env[key] = value; }
+    await db.close();
+  }
 });
 
 test('durable claims permit only one worker, preserve the payload and stop uncertain retries before provider idempotency expires', async () => {
