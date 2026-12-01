@@ -380,7 +380,7 @@ struct RobinAdminCalendarView: View {
     }
 
     private func calendarColor(_ source: String) -> Color {
-        source == "hello" ? RobinStyle.gold : RobinStyle.navy
+        source == "hello" ? Color(red: 184.0 / 255, green: 88.0 / 255, blue: 28.0 / 255) : RobinStyle.navy
     }
 
     var body: some View {
@@ -475,12 +475,12 @@ struct RobinAdminCalendarView: View {
                         HStack(alignment: .top, spacing: 14) {
                             Text(event.allDay ? "Todo el día" : event.startAt.formatted(.dateTime.hour().minute()))
                                 .font(.custom(RobinStyle.textSemibold, size: 14))
-                                .foregroundStyle(RobinStyle.navy)
+                                .foregroundStyle(calendarColor(event.calendar))
                                 .frame(width: 54, alignment: .leading)
                             VStack(alignment: .leading, spacing: 5) {
                                 Text(event.title)
                                     .font(.custom(RobinStyle.textSemibold, size: 15))
-                                    .foregroundStyle(RobinStyle.navy)
+                                    .foregroundStyle(calendarColor(event.calendar))
                                 Text(event.calendar == "hello" ? "Consultas · hello@project-robin.com" : "Mi calendario")
                                     .font(.custom(RobinStyle.text, size: 11))
                                     .foregroundStyle(RobinStyle.muted)

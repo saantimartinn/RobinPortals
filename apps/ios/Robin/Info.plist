@@ -33,6 +33,8 @@
 	<string>Robin necesita la cámara para fotografiar el DNI o pasaporte del alumno.</string>
 	<key>NSFaceIDUsageDescription</key>
 	<string>Robin usa Face ID para acceder de forma segura a la contraseña guardada en este iPhone.</string>
+	<key>ITSAppUsesNonExemptEncryption</key>
+	<false/>
 	<key>UIAppFonts</key>
 	<array>
 		<string>RobinDisplay-Medium.ttf</string>
