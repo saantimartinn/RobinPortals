@@ -76,12 +76,19 @@ async function hasLeadReply({ email, since, accessToken, includeOutbound = false
   const address = normalizeEmail(email);
   // Sequence messages go through Resend and are never in Gmail's Sent folder.
   // Manual CRM/Gmail messages from the team must also stop reactivation.
-  const contact = includeOutbound ? `{from:(${address}) {in:sent to:(${address})}}` : `from:(${address})`;
-  const query = new URLSearchParams({ q: `${contact} after:${Math.floor(Date.parse(since) / 1000)} -in:trash`, maxResults: '1', includeSpamTrash: 'false' });
-  const response = await fetch(`https://gmail.googleapis.com/gmail/v1/users/me/messages?${query}`, { headers: { authorization: `Bearer ${accessToken || await getGmailReadAccessToken()}` }, signal: AbortSignal.timeout(15000) });
-  const data = await response.json().catch(() => ({}));
-  if (!response.ok) throw new Error(`gmail_reply_lookup_${response.status}`);
-  return Boolean(data.messages?.length);
+  // Braces mean OR in Gmail; {in:sent to:address} also matches unrelated sent
+  // mail. Keep incoming/outgoing lookups separate so each requires this address.
+  const contacts = [`from:(${address})`];
+  if (includeOutbound) contacts.push(`in:sent to:(${address})`);
+  const token = accessToken || await getGmailReadAccessToken();
+  for (const contact of contacts) {
+    const query = new URLSearchParams({ q: `${contact} after:${Math.floor(Date.parse(since) / 1000)} -in:trash`, maxResults: '1', includeSpamTrash: 'false' });
+    const response = await fetch(`https://gmail.googleapis.com/gmail/v1/users/me/messages?${query}`, { headers: { authorization: `Bearer ${token}` }, signal: AbortSignal.timeout(15000) });
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok) throw new Error(`gmail_reply_lookup_${response.status}`);
+    if (data.messages?.length) return true;
+  }
+  return false;
 }
 
 function headerValue(value) {

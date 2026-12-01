@@ -119,10 +119,26 @@ test('Gmail missing read permission prevents reply scans; scanning uses metadata
     if (url.hostname === 'oauth2.googleapis.com' && url.pathname === '/token') return Response.json({ access_token: 'fake-access' });
     if (url.hostname === 'oauth2.googleapis.com') return Response.json({ scope: 'https://www.googleapis.com/auth/gmail.send' });
     assert.equal(url.pathname, '/gmail/v1/users/me/messages');
-    assert.match(url.searchParams.get('q'), /from:\(lead@example.org\)/); assert.match(url.searchParams.get('q'), /in:sent to:\(lead@example.org\)/);
-    return Response.json({ messages: [{ id: 'reply-id' }] });
+    const q = url.searchParams.get('q');
+    assert.doesNotMatch(q, /[{}]/, 'OR braces would match unrelated sent mail');
+    if (q.startsWith('from:(lead@example.org) ')) return Response.json({ messages: [] });
+    assert.match(q, /^in:sent to:\(lead@example.org\) after:\d+ -in:trash$/);
+    return Response.json({ messages: [{ id: 'manual-outbound-id' }] });
   });
   await assert.rejects(getGmailReadAccessToken(), error => error.code === 'gmail_read_scope_missing');
   assert.equal(await hasLeadReply({ email: ' LEAD@example.org ', since: '2026-11-24T19:00:00Z', accessToken: 'fake-read-access', includeOutbound: true }), true);
-  assert.equal(requests.length, 3);
+  assert.equal(requests.length, 4);
+});
+
+test('unrelated sent mail does not stop a lead without incoming or outgoing contact', async t => {
+  const { hasLeadReply } = require('../lib/google-gmail');
+  let requests = 0;
+  t.mock.method(globalThis, 'fetch', async input => {
+    requests += 1;
+    const query = new URL(input).searchParams.get('q');
+    // A mailbox containing only mail to somebody else matches the old OR query.
+    return Response.json({ messages: query.includes('{in:sent') ? [{ id: 'unrelated-sent-mail' }] : [] });
+  });
+  assert.equal(await hasLeadReply({ email: 'no-contact@example.org', since: '2026-11-21T11:00:00Z', accessToken: 'fake', includeOutbound: true }), false);
+  assert.equal(requests, 2);
 });
