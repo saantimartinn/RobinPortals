@@ -224,6 +224,12 @@ body,.work,.page{background:var(--robin-cream)!important;font-family:var(--robin
 .inbox-subsections .inbox-views{margin-bottom:.5rem}
 .inbox-subsections .assignment-note{margin:.25rem 0 0}
 .inbox-panel tbody tr.archived-lead{cursor:default}
+.inbox-return-action{white-space:nowrap;font-size:.65rem;padding:.45rem .6rem}
+.inbox-panel .inbox-return-cell{position:sticky;right:0;background:var(--robin-paper);box-shadow:-1px 0 0 #DFDED2;z-index:1}
+.inbox-return-details{display:grid;gap:.65rem;margin:1rem 0;font-size:.75rem}
+.inbox-return-details div{display:grid;gap:.2rem}
+.inbox-return-details dt{color:var(--robin-ink-500)}
+.inbox-return-details dd{margin:0;overflow-wrap:anywhere;font-weight:600}
 .inbox-panel tbody tr.booking-past td{color:var(--robin-ink-500)}
 
 /* Portugal leads in CRM cards, table and pipeline. */

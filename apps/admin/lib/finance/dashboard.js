@@ -1,3 +1,4 @@
+const { isTestRecord } = require('../../../../packages/auth/release-test.cjs');
 // Server-side dashboard helpers used by request handlers; provider calls and domain rules stay behind this boundary.
 const { addDays, fromUnix, round, ymd, amount } = require("./utils");
 const { periodBounds, makeBuckets, bucketMap, inBounds, bucketKey } = require("./periods");
@@ -12,6 +13,9 @@ function formatRange(bounds) {
   return `${fmt.format(bounds.start).replace('.', '')} – ${fmt.format(addDays(bounds.end, -1)).replace('.', '')}`;
 }
 async function buildFinanceDashboard({ period, bounds: suppliedBounds, invoices, users, payments, ledgerEntries, treasuryHistory }) {
+  const hiddenUserIds = new Set(users.filter(isTestRecord).map(user => String(user.id)));
+  users = users.filter(user => !isTestRecord(user));
+  payments = payments.filter(payment => !isTestRecord(payment) && !hiddenUserIds.has(String(payment.user_id)));
   const bounds = suppliedBounds || periodBounds(period);
   const buckets = makeBuckets(bounds);
   const byBucket = bucketMap(buckets);

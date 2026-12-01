@@ -29,6 +29,16 @@ test('rechaza deadlines imposibles y filtra eventos de la lista documental', () 
   ]).map((item) => item.name), ['CV', 'Pasaporte']);
 });
 
+test('sin deadline descarta la fecha anterior solo en documentos', () => {
+  const document = normalizeCareerRequirement({ name: 'CV', no_deadline: true, deadline: '2027-01-15' });
+  assert.equal(document.no_deadline, true);
+  assert.equal(document.deadline, null);
+  assert.equal(document.required, true);
+  const event = normalizeCareerRequirement({ type: 'event', name: 'Cierre', no_deadline: true, deadline: '2027-02-01' });
+  assert.equal(event.no_deadline, undefined);
+  assert.equal(event.deadline, '2027-02-01');
+});
+
 test('encuentra el documento existente al renombrar un requisito', () => {
   const existing = [{ id: 'd1', career_template_id: 'c1', name: 'Carta antigua' }];
   const match = findCareerDocument(existing, 'c1', { name: 'Carta nueva' }, { name: 'Carta antigua' });

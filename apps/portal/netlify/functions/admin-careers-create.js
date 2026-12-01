@@ -44,7 +44,7 @@ exports.handler = async (event) => {
     const uploadedTemplatePaths = [];
     for (const [i, raw] of (Array.isArray(body.required_docs) ? body.required_docs : []).entries()) {
       const doc = normalizeCareerRequirement(raw);
-      if (!doc.name || !doc.deadline) {
+      if (!doc.name || (!doc.deadline && !doc.no_deadline)) {
         for (const path of uploadedTemplatePaths) await storage.removeObject(sb, path);
         return json({ error: 'invalid_requirement', index: i }, { statusCode: 400 });
       }

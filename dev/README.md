@@ -6,9 +6,21 @@ La referencia de uso y publicación es el [README principal](../README.md), con 
 
 Las credenciales de producción se gestionan de forma privada en Netlify. Los archivos `.env` y sus copias no se versionan. Las herramientas de pruebas que realizan operaciones reales requieren autorización del operador y una revisión de su destino antes de ejecutarse. No ejecutar una prueba de pago ni enviar correos para verificar documentación.
 
+## Preview local de Lost
+
+Desde la raíz, ejecuta `npm --prefix apps/admin run build` y después
+`node dev/preview-crm-inbox.mjs`. Abre
+`http://localhost:8897/admin/bandeja-leads?view=lost&section=definitive`.
+
+Los ejemplos incluyen Lost definitivos, >30 días y Año que viene. «Devolver a
+bandeja» utiliza el handler y la transacción reales sobre PostgreSQL en memoria;
+conserva ID, entrada, campaña, notas y llamadas. «Reiniciar ejemplos» repone los
+datos ficticios. La preview no carga `.env`, aplica migraciones remotas ni envía
+correos. Admite otro puerto mediante `ROBIN_CRM_INBOX_PREVIEW_PORT`.
+
 ## Desarrolladores: tests y logs
 
-En Admin, la pestaña **Desarrolladores** abre directamente **Tests**. Los resultados se guardan durante 24 horas para revisar la versión ejecutada. El pago completo de Revolut sandbox requiere completar el checkout con una tarjeta de prueba; se indican número, caducidad y CVV en la ficha. Las órdenes, facturas y usuarios de esta prueba son ficticios y se limpian al verificar o cancelar.
+En Admin, la pestaña **Desarrolladores** abre directamente **Tests**. Los resultados se guardan durante 24 horas para revisar la versión ejecutada. El pago completo de Revolut sandbox requiere completar el checkout con una tarjeta de prueba; se indican número, caducidad y CVV en la ficha. Las cuentas, pagos e historiales TEST se conservan para diagnóstico y se excluyen de los listados, resúmenes y métricas del portal. Verificar o cancelar cierra la prueba sin borrar sus registros; la limpieza de los objetos de Revolut/Holded demo conserva su comportamiento anterior.
 
 Cada ficha indica si ejecuta un flujo, servicio o comprobación de código, o si solo verifica estructura y configuración. El resumen muestra las pruebas completadas sin presentar las comprobaciones de esquema como una garantía de que el flujo entero funciona. El botón de información detalla qué se ha probado y qué queda fuera de cada resultado.
 

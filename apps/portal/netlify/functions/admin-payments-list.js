@@ -1,3 +1,4 @@
+const { isTestRecord } = require('../../../../packages/auth/release-test.cjs');
 const { canManageClient } = require('../../lib/client-access');
 // Netlify handler for /api/admin/payments; it owns the HTTP boundary and hands reusable work to server modules.
 const { getSupabase } = require('../../lib/supabase');
@@ -30,7 +31,7 @@ exports.handler = async (event) => {
     if (error || !u) return json({ error: 'user_not_found', detail: error && error.message }, { statusCode: 404 });
 
     const rows = await ensurePayments(sb, u);
-    const payments = rows.map((p) => ({
+    const payments = rows.filter(payment => !isTestRecord(payment)).map((p) => ({
       id: p.id, installment: p.installment, amount: Number(p.amount),
       currency: p.currency, status: p.status, unlocked_at: p.unlocked_at,
       paid_at: p.paid_at, invoice_number: p.invoice_number || invoiceNumber(u, p),

@@ -11,8 +11,9 @@ exports.handler = async event => {
   try {
     const { getAdminSupabase } = require('../../lib/admin-supabase');
     const { readSettings } = require('../../lib/lead-reactivation');
-    const settings = await readSettings(getAdminSupabase());
-    if (!settings || !settings.enabled || !settings.activated_at) return json({ enabled: false });
+    const { CAMPAIGN_IDS } = require('../../lib/commercial-campaigns');
+    const settings = await Promise.all(CAMPAIGN_IDS.map(id => readSettings(getAdminSupabase(), id)));
+    if (!settings.some(item => item?.enabled && item.activated_at)) return json({ enabled: false });
     // Scheduled functions have a 30-second limit. The authenticated background
     // worker has 15 minutes for calendar/Gmail checks and provider rate limits.
     const token = jwt.sign({ run_at: new Date().toISOString() }, getJwtSecret('crm-reactivation-worker'), { algorithm: 'HS256', audience: 'crm-reactivation-worker', expiresIn: '5m' });

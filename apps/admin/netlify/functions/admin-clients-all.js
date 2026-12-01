@@ -1,3 +1,4 @@
+const { isTestRecord } = require('../../../../packages/auth/release-test.cjs');
 /**
  * GET /api/admin/clients/all
  * Devuelve TODOS los clientes de la base (no admins) con su estado de asignación.
@@ -31,7 +32,7 @@ exports.handler = async (event) => {
     const { data: rows, error: e2 } = await sb
       .from('users')
       .select(
-        'id, display_id, lead_id, username, email, role, requires_onboarding, dni_completed, profile_completed, nombre, apellidos, dni_numero, direccion, fecha_nacimiento, questionnaire, intereses, lived_abroad, lived_abroad_country, lived_abroad_other, lived_abroad_set, tipo, origin, application_level, has_eu_id, assigned_to, created_at'
+        'id, display_id, lead_id, username, email, role, contract_data, requires_onboarding, dni_completed, profile_completed, nombre, apellidos, dni_numero, direccion, fecha_nacimiento, questionnaire, intereses, lived_abroad, lived_abroad_country, lived_abroad_other, lived_abroad_set, tipo, origin, application_level, has_eu_id, assigned_to, created_at'
       )
       .order('created_at', { ascending: false });
     if (e2) throw e2;
@@ -41,7 +42,7 @@ exports.handler = async (event) => {
     const testLeadIds = new Set((testLeads || []).map((lead) => String(lead.id)));
     const clients = await attachStudentPhones(sb, (rows || []).filter((r) => {
       const isAdminRow = isApplicationAdmin(r);
-      return !isAdminRow && !testLeadIds.has(String(r.lead_id || ''));
+      return !isAdminRow && !isTestRecord(r) && !testLeadIds.has(String(r.lead_id || ''));
     }));
 
     return json({ admin_email: adminEmail, clients });

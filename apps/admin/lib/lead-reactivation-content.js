@@ -6,32 +6,17 @@ const { detectedCourse, isFirstBachillerato } = require('./crm-lead-ingest');
 const CAMPAIGN_ID = 'holanda-inactive-30d-v1';
 const FROM = 'Project Robin <no-reply@project-robin.com>';
 const REPLY_TO = 'hello@project-robin.com';
-const TEST_TO = 'manuelvillamuriel@gmail.com';
+const TEST_TO = 'manuel.ib.palencia@gmail.com';
 const BOOKING_URL = 'https://project-robin.com/contacto/#reserva';
 const COMPANY_FOOTER = 'PROJECT ROBIN STUDENTS MOBILITY S.L. · NIF B75355057 · Calle Covarrubias 9, 28010 Madrid, España.';
-// Confirmed by the owner on 24/11/2026. Do not infer a destination from notes.
-const HOLANDA_CAMPAIGNS = ['Sociales - Video 15/09/2026', 'Webinar 10-10 Video y carrousel', 'Psico - Video 25/09/2026', 'Campaña continua Candela'];
 const DAY = 86400000;
 const normalized = value => String(value || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
 const escapeHtml = value => String(value ?? '').replace(/[&<>"']/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[char]);
 const normalizeEmail = value => String(value || '').trim().toLowerCase();
 const validEmail = value => /^[a-z0-9.!#$%&'*+/=?^_`{|}~-]+@[a-z0-9](?:[a-z0-9-]*[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]*[a-z0-9])?)+$/i.test(normalizeEmail(value));
 
-function isHolandaLead(lead, confirmedLeadIds = []) {
-  const payload = lead.source_payload || {};
-  const destination = payload.study_country || payload.destination || payload.destination_country;
-  if (destination) return ['holanda', 'paises bajos', 'netherlands', 'the netherlands', 'nl'].includes(normalized(destination));
-  if (confirmedLeadIds.includes(lead.id)) return true;
-  if (normalized(lead.lead_type) === 'delft') return true;
-  const campaign = normalized(payload.campaign_name || lead.campaign_notion_urls?.[0]);
-  if (HOLANDA_CAMPAIGNS.some(value => normalized(value) === campaign)) return true;
-  try {
-    const url = new URL(payload.page_url, 'https://project-robin.com');
-    return ['project-robin.com', 'www.project-robin.com'].includes(url.hostname)
-      && ['http:', 'https:'].includes(url.protocol)
-      && /^\/(veteaholanda|vaparaholanda|vaparaaholanda|estudiaenholanda)\/?$/i.test(url.pathname);
-  } catch (_) { return false; }
-}
+// Owner instruction, 01/12/2026: all current and future CRM leads study in Holanda.
+function isHolandaLead() { return true; }
 
 function ineligibleReason(lead, now = new Date(), confirmedLeadIds = []) {
   const p = lead.source_payload || {};
@@ -44,7 +29,7 @@ function ineligibleReason(lead, now = new Date(), confirmedLeadIds = []) {
   if (lead.contact_at) return 'human_contact';
   if (p.retargeting_reservation) return 'booking';
   if (p.commercial_sequence && p.commercial_sequence !== CAMPAIGN_ID) return 'other_sequence';
-  const entry = Date.parse(lead.source_created_at || lead.created_at || '');
+  const entry = Math.max(Date.parse(lead.source_created_at || lead.created_at || ''), Date.parse(p.inbox_returned_at || '') || 0);
   if (!Number.isFinite(entry) || now.getTime() - entry <= 30 * DAY) return 'not_overdue';
   if (!isHolandaLead(lead, confirmedLeadIds)) return 'destination_unconfirmed';
   return null;
@@ -56,7 +41,7 @@ function madridDate(now = new Date()) {
 
 function isSendTurn(now = new Date()) {
   const parts = Object.fromEntries(new Intl.DateTimeFormat('en-GB', { timeZone: 'Europe/Madrid', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).formatToParts(now).map(p => [p.type, p.value]));
-  return parts.hour === '20' && parts.minute === '00';
+  return parts.hour === '20';
 }
 
 function structuredValue(lead, pattern) {

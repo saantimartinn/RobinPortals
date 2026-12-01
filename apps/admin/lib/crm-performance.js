@@ -1,3 +1,4 @@
+const { isTestRecord } = require('../../../packages/auth/release-test.cjs');
 // Server-side crm performance helpers used by request handlers; provider calls and domain rules stay behind this boundary.
 const DAY_MS = 86400000;
 const { isPaymentAnnulled } = require('./payments');
@@ -53,7 +54,7 @@ function buildCrmPerformance({ bounds, leads, events = [], sessions = [], crmUse
   const now = new Date();
   const crmUserById = new Map(crmUsers.map((user) => [String(user.id), user]));
   const leadById = new Map(leads.map((lead) => [String(lead.id), lead]));
-  const nativeLeads = leads.filter((lead) => !lead.is_test && lead.source_payload?.simulated !== true && isNativeLead(lead));
+  const nativeLeads = leads.filter((lead) => !isTestRecord(lead) && isNativeLead(lead));
   const acquisitionLeads = nativeLeads.filter((lead) => lead.source_payload?.exclude_from_acquisition !== true);
   const periodLeads = acquisitionLeads.filter((lead) => isInBounds(leadCreatedAt(lead), bounds));
   const periodEvents = events.filter((event) => isInBounds(event.created_at, bounds));

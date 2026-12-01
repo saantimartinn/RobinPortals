@@ -23,6 +23,7 @@ export function AdminCarrerasNew({ client }) {
   const [cDocs, setCDocs] = useState(() => buildDefaultDocs(initLevel));
   const [editingId, setEditingId] = useState(null);
   const [busy, setBusy] = useState(false);
+  const invalidRequirements = cDocs.some((item) => !item.name.trim() || (!item.deadline && !item.no_deadline));
 
   function changeLevel(lv) {
     setCLevel(lv);
@@ -46,7 +47,7 @@ export function AdminCarrerasNew({ client }) {
   }
   function setRequirementType(i, type) {
     setCDocs((arr) => arr.map((d, idx) => idx === i ? {
-      ...d, type, required: type === "document",
+      ...d, type, required: type === "document", no_deadline: false,
       ...(type === "event" ? { template_file: null, template_path: null, template_filename: null, template_mime: null } : {}),
     } : d));
   }
@@ -80,8 +81,8 @@ export function AdminCarrerasNew({ client }) {
   }
   async function create() {
     if (!cName.trim() || !cUni.trim()) return;
-    if (cDocs.some((item) => !item.name.trim() || !item.deadline)) {
-      setError("Cada documento o evento necesita nombre y deadline.");
+    if (invalidRequirements) {
+      setError("Cada requerimiento necesita un nombre. Indica un deadline o marca «Sin deadline» en los documentos que no tengan fecha límite.");
       return;
     }
     setBusy(true); setError("");
@@ -193,7 +194,7 @@ export function AdminCarrerasNew({ client }) {
       </Card>
       <div ref={formRef} className="scroll-mt-72">
       <Card>
-        <CardHeader title={editingId ? "Editar carrera" : "Crear nueva carrera"} subtitle="Define documentos y eventos con su deadline; los cambios se sincronizan con los alumnos asignados" icon={editingId ? Pencil : Plus}
+        <CardHeader title={editingId ? "Editar carrera" : "Crear nueva carrera"} subtitle="Define documentos con o sin deadline y eventos con fecha; los cambios se sincronizan con los alumnos asignados" icon={editingId ? Pencil : Plus}
           right={editingId && <Btn variant="secondary" size="sm" onClick={resetForm}>Cancelar edición</Btn>} />
         <CardContent className="space-y-4">
           <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
@@ -231,9 +232,17 @@ export function AdminCarrerasNew({ client }) {
                   <input value={d.name} onChange={(e) => setDocField(i, "name", e.target.value)}
                     placeholder={d.type === "event" ? "Nombre del evento" : "Nombre del documento"}
                     className="flex-1 rounded-lg border border-slate-200 bg-slate-50 px-3 py-1.5 text-sm" />
-                  <input type="date" value={d.deadline || ""} onChange={(e) => setDocField(i, "deadline", e.target.value)}
-                    aria-label={`Deadline de ${d.name || "requerimiento"}`}
-                    className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-1.5 text-sm" />
+                  <div className="space-y-1.5">
+                    <input type="date" value={d.no_deadline ? "" : d.deadline || ""} onChange={(e) => setDocField(i, "deadline", e.target.value)}
+                      disabled={d.no_deadline}
+                      aria-label={`Deadline de ${d.name || "requerimiento"}`}
+                      className="w-full rounded-lg border border-slate-200 bg-slate-50 px-3 py-1.5 text-sm disabled:opacity-50" />
+                    {d.type !== "event" && <label className="flex items-center gap-1.5 text-sm text-slate-600">
+                      <input type="checkbox" checked={!!d.no_deadline} onChange={(e) => setDocField(i, "no_deadline", e.target.checked)}
+                        aria-label={`Sin deadline para ${d.name || "documento"}`} />
+                      Sin deadline
+                    </label>}
+                  </div>
                   <button onClick={() => removeDoc(i)} title="Quitar" className="text-slate-300 hover:text-rose-500 justify-self-end">
                     <Trash2 className="h-3.5 w-3.5" />
                   </button>
@@ -263,7 +272,7 @@ export function AdminCarrerasNew({ client }) {
             </div>
           </div>
           <div className="flex justify-end">
-            <Btn onClick={create} disabled={busy || !cName.trim() || !cUni.trim() || cDocs.some((item) => !item.name.trim() || !item.deadline)}>
+            <Btn onClick={create} disabled={busy || !cName.trim() || !cUni.trim() || invalidRequirements}>
               {editingId ? <Pencil className="h-3.5 w-3.5" /> : <Plus className="h-3.5 w-3.5" />} {editingId ? "Guardar cambios" : "Crear carrera"}
             </Btn>
           </div>

@@ -26,3 +26,8 @@ navegador.
 - `202611240001_create_lead_reactivation.sql`: secuencia de Holanda >30 días,
   historial, claims y bajas con acceso solo de servicio. Se instala desactivada;
   seguir [REACTIVATION_30D.md](../../docs/REACTIVATION_30D.md) antes de activarla.
+- `202612010001_return_crm_leads_to_inbox.sql`: devolución desde Lost definitivo,
+  >30 días o próximos cursos. Conserva la ficha y su atribución original; restaura
+  llamadas y eventos archivados en una transacción. Requiere las migraciones de
+  historial comercial, próximos cursos, IDs legibles y mensajes anteriores.
+  Aplicarla antes de publicar la nueva acción «Devolver a bandeja».

@@ -100,11 +100,6 @@ async function checkedUser(sb, state) {
 
 async function cleanup(sb, state) {
   await checkedUser(sb, state);
-  const { error: paymentError } = await sb.from('payments').delete().eq('user_id', state.userId);
-  if (paymentError) throw paymentError;
-  const { data: deleted, error: userError } = await sb.from('users').delete()
-    .eq('id', state.userId).eq('lead_id', state.leadId).eq('email', state.email).select('id');
-  if (userError || deleted?.length !== 1) throw new Error(`No se eliminó exactamente la cuenta TEST: ${userError?.message || '0 filas'}`);
   unlinkSync(STATE_FILE);
 }
 
@@ -158,10 +153,8 @@ async function start() {
         await fetch(`${SANDBOX_BASE}/api/orders/${encodeURIComponent(state.orderId)}/cancel`, {
           method: 'POST', headers: { Authorization: `Bearer ${secret}`, 'Revolut-Api-Version': '2026-03-12' },
         });
-      } catch (_) { /* best effort; user cleanup is still mandatory */ }
+      } catch (_) { /* best effort; the fixture remains stored */ }
     }
-    const { error: deleteError } = await sb.from('users').delete().eq('id', created.id).eq('lead_id', leadId).eq('email', email);
-    if (deleteError) throw new Error(`${failure.message}; limpieza: ${deleteError.message}`);
     throw failure;
   }
 }
@@ -259,7 +252,7 @@ async function verify() {
     if (cleanupErrors.length) throw new Error(`Limpieza de Holded demo fallida: ${cleanupErrors.join('; ')}`);
   }
   await cleanup(sb, state);
-  console.log(JSON.stringify({ status: 'passed', detail: 'Checkout sandbox completado; webhook firmado y verificación idempotente; cliente pagado y factura en Holded demo 70500001 comprobados; datos TEST eliminados.' }));
+  console.log(JSON.stringify({ status: 'passed', detail: 'Checkout sandbox completado; webhook firmado y verificación idempotente; cliente pagado y factura en Holded demo 70500001 comprobados; datos TEST conservados y ocultos en el portal.' }));
 }
 
 async function cancel() {
@@ -270,20 +263,20 @@ async function cancel() {
   });
   if (!response.ok) throw new Error(`No se pudo consultar la orden sandbox: HTTP ${response.status}`);
   const order = await response.json();
-  if (order.state === 'completed') throw new Error('La orden está completada: usa verify para comprobarla antes de borrar el usuario');
+  if (order.state === 'completed') throw new Error('La orden está completada: usa verify para comprobarla antes de cerrar la prueba');
   if (order.state !== 'cancelled') {
     const cancelled = await fetch(`${SANDBOX_BASE}/api/orders/${encodeURIComponent(state.orderId)}/cancel`, {
       method: 'POST', headers: { Authorization: `Bearer ${secret}`, 'Revolut-Api-Version': '2026-03-12' },
     });
     // Revolut no permite cancelar una orden que ya pasó a processing. El
-    // intento TEST está desligado del webhook; se puede retirar su usuario
+    // intento TEST está desligado del webhook; se puede cerrar la prueba
     // sin activar ningún pago real ni una factura de producción.
     if (!cancelled.ok && !(cancelled.status === 422 && ['processing', 'failed', 'declined'].includes(order.state))) {
       throw new Error(`No se pudo cancelar la orden sandbox: HTTP ${cancelled.status}`);
     }
   }
   await cleanup(db(), state);
-  console.log(JSON.stringify({ status: 'cancelled', detail: order.state === 'processing' ? 'Orden sandbox en procesamiento, desligada del webhook; usuario TEST eliminado.' : 'Orden sandbox cancelada y usuario TEST eliminado.' }));
+  console.log(JSON.stringify({ status: 'cancelled', detail: order.state === 'processing' ? 'Orden sandbox en procesamiento, desligada del webhook; datos TEST conservados y ocultos en el portal.' : 'Orden sandbox cancelada y datos TEST conservados y ocultos en el portal.' }));
 }
 
 async function status() {

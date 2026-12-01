@@ -1,3 +1,4 @@
+const { isTestRecord } = require('../../../../packages/auth/release-test.cjs');
 /**
  * Función programada diaria que felicita a los alumnos por su cumpleaños y
  * avisa por correo al asesor asignado. Los registros anuales y las claves de
@@ -127,11 +128,11 @@ exports.handler = async (event) => {
     const sb = getSupabase();
     const today = madridDateParts();
     const { data: users, error } = await sb.from('users')
-      .select('id, nombre, apellidos, fecha_nacimiento, assigned_to, role')
+      .select('id, lead_id, email, contract_data, nombre, apellidos, fecha_nacimiento, assigned_to, role')
       .not('fecha_nacimiento', 'is', null);
     if (error) throw error;
 
-    const birthdays = (users || []).filter((user) => !isApplicationAdmin(user) && isBirthdayOn(user.fecha_nacimiento, today));
+    const birthdays = (users || []).filter((user) => !isApplicationAdmin(user) && !isTestRecord(user) && isBirthdayOn(user.fecha_nacimiento, today));
     const summary = { birthdays: birthdays.length, notifications: 0, advisor_emails: 0, errors: 0 };
     for (const user of birthdays) {
       try {

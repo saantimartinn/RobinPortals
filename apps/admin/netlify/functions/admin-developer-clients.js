@@ -1,3 +1,4 @@
+const { isTestRecord, VISIBLE_USER_FILTER } = require('../../../../packages/auth/release-test.cjs');
 // Netlify handler for /api/admin/developer-clients; it owns the HTTP boundary and hands reusable work to server modules.
 const { getSupabase } = require('../../lib/supabase');
 const { readSessionFromEvent } = require('../../lib/auth');
@@ -23,7 +24,7 @@ exports.handler = async (event) => {
       const page = Number.isSafeInteger(requestedPage) && requestedPage > 0 ? Math.min(requestedPage, 10000) : 1;
       const pageSize = 50;
       const { data, count, error } = await db.from('users').select('*', { count: 'exact' })
-        .or('role.is.null,role.not.in.(admin,supervisor)')
+        .or(`and(or(role.is.null,role.not.in.(admin,supervisor)),${VISIBLE_USER_FILTER})`)
         .order('created_at', { ascending: false })
         .range((page - 1) * pageSize, page * pageSize - 1);
       if (error) throw error;
@@ -37,7 +38,7 @@ exports.handler = async (event) => {
       return json({ error: 'invalid_update' }, { statusCode: 400 });
     }
     const { data: existing, error: findError } = await db.from('users').select('*').eq('id', id).single();
-    if (findError || !existing || isApplicationAdmin(existing)) return json({ error: 'client_not_found' }, { statusCode: 404 });
+    if (findError || !existing || isApplicationAdmin(existing) || isTestRecord(existing)) return json({ error: 'client_not_found' }, { statusCode: 404 });
     if (!Object.prototype.hasOwnProperty.call(existing, column)) return json({ error: 'unknown_column' }, { statusCode: 400 });
     const { data: row, error } = await db.from('users').update({ [column]: body.value }).eq('id', id).select('*').single();
     if (error) throw error;

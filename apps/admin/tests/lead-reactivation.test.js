@@ -5,8 +5,11 @@ const { PGlite } = require('@electric-sql/pglite');
 const { randomUUID } = require('node:crypto');
 const { runReactivation } = require('../lib/lead-reactivation');
 const { CAMPAIGN_ID } = require('../lib/lead-reactivation-content');
+const { WEBINAR_ID, campaignExclusion, renderCommercialMessage } = require('../lib/commercial-campaigns');
+const { syncWebinarEmailLog } = require('../lib/webinar-email-log');
 
 const migration = readFileSync(require.resolve('../supabase/admin-migrations/202611240001_create_lead_reactivation.sql'), 'utf8');
+const campaignsMigration = readFileSync(require.resolve('../supabase/admin-migrations/202612010003_commercial_campaigns.sql'), 'utf8');
 async function database() {
   const db = new PGlite();
   await db.exec(`create role anon; create role authenticated; create role service_role;
@@ -14,6 +17,8 @@ async function database() {
     create table crm_lead_calls(id uuid default gen_random_uuid(), lead_id uuid);
   `);
   await db.exec(migration);
+  await db.exec(campaignsMigration);
+  await db.exec("update crm_reactivation_settings set starts_on=current_date-365,ends_on=current_date+365");
   return db;
 }
 
@@ -22,7 +27,7 @@ function client(db) {
   return {
     rpc(name, args) {
       const values = Object.values(args);
-      return db.query(`select * from public.${name}(${values.map((_, i) => '$' + (i + 1)).join(',')})`, values).then(result => ({ data: name === 'enroll_lead_reactivation' ? result.rows[0][name] : result.rows, error: null }));
+      return db.query(`select * from public.${name}(${values.map((_, i) => '$' + (i + 1)).join(',')})`, values).then(result => ({ data: ['enroll_lead_reactivation','enroll_commercial_lead'].includes(name) ? result.rows[0][name] : result.rows, error: null }));
     },
     from(table) {
       const where = []; const values = []; let columns = '*'; let updates; let order = ''; let limit = ''; let singular = false;
@@ -42,7 +47,8 @@ function client(db) {
               sql = `update ${table} set ${sets.join(',')} ${where.length ? 'where ' + where.join(' and ') : ''} returning *`;
             } else sql = `select ${columns} from ${table}${where.length ? ' where ' + where.join(' and ') : ''}${order}${limit}`;
             const result = await db.query(sql, values);
-            resolve({ data: singular ? result.rows[0] || null : result.rows, error: null });
+            const data = JSON.parse(JSON.stringify(singular ? result.rows[0] || null : result.rows));
+            resolve({ data, error: null });
           } catch (error) { if (reject) reject(error); else throw error; }
         },
       };
@@ -63,6 +69,8 @@ test('SQL migration is repeatable, starts disabled, deduplicates lead/email and 
   const db = await database();
   try {
     await db.exec(migration);
+    await db.exec(campaignsMigration);
+    await db.exec("update crm_reactivation_settings set starts_on=current_date-365,ends_on=current_date+365");
     const id = await lead(db, 'one');
     assert.equal(await enroll(db, id, 'one@example.org'), null);
     await enable(db);
@@ -73,7 +81,7 @@ test('SQL migration is repeatable, starts disabled, deduplicates lead/email and 
     assert.equal((await db.query('select count(*)::int as n from crm_lead_reactivation_messages')).rows[0].n, 8);
     const pieces = (await db.query(`select message_number, to_char(scheduled_at at time zone 'Europe/Madrid','YYYY-MM-DD"T"HH24:MI:SS') as local from crm_lead_reactivation_messages order by message_number`)).rows;
     const dates = pieces.map(row => new Date(row.local + 'Z').getTime());
-    assert.deepEqual(dates.map(date => (date - dates[0]) / 86400000), [0, 4, 9, 15, 22, 30, 39, 49]);
+    assert.deepEqual(dates.map(date => (date - dates[0]) / 86400000), [0, 14, 30, 51, 75, 99, 124, 150]);
     for (const row of pieces) assert.match(String(row.local), /20:00:00/);
     await db.exec('set role authenticated');
     await assert.rejects(db.query('select * from crm_lead_reactivations'), /permission denied/);
@@ -96,9 +104,9 @@ test('durable claims permit only one worker, preserve the payload and stop uncer
     await db.query(`update crm_lead_reactivation_messages set claimed_until=null, first_attempt_at=now()-interval '24 hours' where id=$1`, [messages[0].id]);
     assert.equal((await claim({})).rows.length, 0);
     assert.equal((await db.query('select status from crm_lead_reactivation_messages where id=$1', [messages[0].id])).rows[0].status, 'review');
-    await db.query(`update crm_lead_reactivation_messages set status='sent', sent_at=now() where id=$1`, [messages[0].id]);
-    assert.equal((await db.query('select * from claim_lead_reactivation_message($1,$2)', [messages[1].id, {}])).rows.length, 0, 'downtime must not compress the four-day interval');
-    await db.query(`update crm_lead_reactivation_messages set sent_at=now()-interval '5 days' where id=$1`, [messages[0].id]);
+    await db.query(`update crm_lead_reactivation_messages set status='sent',delivery_status='delivered',sent_at=now() where id=$1`, [messages[0].id]);
+    assert.equal((await db.query('select * from claim_lead_reactivation_message($1,$2)', [messages[1].id, {}])).rows.length, 0, 'downtime must not compress the fourteen-day interval');
+    await db.query(`update crm_lead_reactivation_messages set sent_at=now()-interval '15 days' where id=$1`, [messages[0].id]);
     assert.equal((await db.query('select * from claim_lead_reactivation_message($1,$2)', [messages[1].id, {}])).rows.length, 1);
   } finally { await db.close(); }
 });
@@ -178,11 +186,106 @@ test('the complete worker sends at most one first piece per canonical email and 
     if (hour === '21') now.setUTCHours(18);
     const options = { now, db: client(db), calendar: async () => [], readToken: async () => 'fake', reply: async () => false, mailer: async payload => { messages.push(payload); return { sent: true, id: 'provider-1' }; } };
     const first = await runReactivation(options); const second = await runReactivation(options);
-    assert.equal(first.sent, 2); assert.equal(second.sent, 0); assert.equal(messages.length, 2);
+    assert.equal(first.sent, 2, JSON.stringify(first)); assert.equal(second.sent, 0); assert.equal(messages.length, 2);
     assert.equal(messages[0].from, 'Project Robin <no-reply@project-robin.com>'); assert.equal(messages[0].reply_to, 'hello@project-robin.com');
     assert.match(messages[0].idempotencyKey, new RegExp(`^${CAMPAIGN_ID}/.+/1$`));
     assert.equal(messages[0].tags[0].value, CAMPAIGN_ID);
     assert.equal((await db.query('select count(*)::int as n from crm_leads')).rows[0].n, 3);
     assert.equal((await db.query(`select count(*)::int as n from crm_lead_reactivation_messages where sent_at is not null`)).rows[0].n, 2);
   } finally { for (const [key, value] of Object.entries(saved)) { if (value === undefined) delete process.env[key]; else process.env[key] = value; } await db.close(); }
+});
+
+test('the webinar schedules eight pieces per batch, finishes by 14 January and never creates CRM leads', async () => {
+  const db = await database();
+  try {
+    const audience = [0,1,2].map(batch => ({ email: `web-${batch}@example.org`, name: 'Ana', batch, course: '1º de Bachillerato', source_row: batch+3 }));
+    await db.query(`update crm_reactivation_settings set enabled=true,activated_at=now(),starts_on='2026-12-01',ends_on='2027-01-14',audience=$1 where campaign_id=$2`, [JSON.stringify(audience),WEBINAR_ID]);
+    for (const person of audience) {
+      const start = `2026-12-0${person.batch+1}`;
+      const result = await db.query('select enroll_commercial_lead($1,null,$2,$3,$4) as id',[WEBINAR_ID,person.email,start,JSON.stringify(person)]);
+      assert.ok(result.rows[0].id);
+    }
+    const history=(await db.query(`select e.email,m.message_number,to_char(m.scheduled_at at time zone 'Europe/Madrid','YYYY-MM-DD HH24:MI') as local from crm_lead_reactivation_messages m join crm_lead_reactivations e on e.id=m.enrollment_id order by e.email,m.message_number`)).rows;
+    assert.equal(history.length,24);
+    for (let batch=0;batch<3;batch++) {
+      const pieces=history.filter(row=>row.email===`web-${batch}@example.org`);
+      assert.equal(pieces[0].local,`2026-12-0${batch+1} 20:00`);
+      assert.equal(pieces[7].local,`2027-01-${12+batch} 20:00`);
+    }
+    assert.equal((await db.query('select count(*)::int as n from crm_leads')).rows[0].n,0);
+    const preview=renderCommercialMessage({ name:'Ana',email:'lead@example.org',source_payload:{course:'1º de Bachillerato'} },8,{campaignId:WEBINAR_ID,test:true,unsubscribeUrl:'https://example.org/test'});
+    assert.equal(preview.to,'manuel.ib.palencia@gmail.com');
+    assert.match(preview.html,/robin-junior-retarwebinar21-11/);
+    assert.doesNotMatch(preview.html,/Mañana|mañana/);
+    assert.doesNotMatch(preview.html,/\{\{/);
+  } finally { await db.close(); }
+});
+
+test('webinar sheet controls stop sends and logging preserves the count formulas and manual dropdowns', async () => {
+  const db = await database();
+  const saved = { RESEND_API_KEY: process.env.RESEND_API_KEY, RESEND_WEBHOOK_SECRET: process.env.RESEND_WEBHOOK_SECRET, JWT_SECRET: process.env.JWT_SECRET };
+  Object.assign(process.env, { RESEND_API_KEY: 'fake', RESEND_WEBHOOK_SECRET: 'fake', JWT_SECRET: 'test-secret' });
+  try {
+    const audience = ['baja', 'pausa', 'respondio', 'reservo', 'ready'].map((name, index) => ({ name, email: `${name}@example.org`, batch: 0, source_row: index + 3 }));
+    await enable(db);
+    await db.query('update crm_reactivation_settings set audience=$1 where campaign_id=$2', [JSON.stringify(audience), WEBINAR_ID]);
+    await db.query('select enroll_commercial_lead($1,null,$2,current_date-2,$3)', [WEBINAR_ID, 'pausa@example.org', JSON.stringify(audience[1])]);
+    const now = new Date(new Date(Date.now() - 2 * 86400000).toISOString().slice(0, 10) + 'T19:00:00Z');
+    if (new Intl.DateTimeFormat('en-GB', { timeZone: 'Europe/Madrid', hour: '2-digit', hourCycle: 'h23' }).format(now) === '21') now.setUTCHours(18);
+    const sent = [];
+    const options = { now, db: client(db), campaignId: WEBINAR_ID, calendar: async () => [], readToken: async () => 'fake', reply: async () => false, mailer: async payload => { sent.push(payload.to); return { sent: true, id: 'provider-sheet-test' }; } };
+    const blocked = await runReactivation({ ...options, sheetControls: async () => { throw Error('unavailable'); } });
+    assert.equal(blocked.blocked, 'webinar_sheet_unavailable');
+    const result = await runReactivation({ ...options, sheetControls: async () => new Map(audience.map(person => [person.email, person.name === 'ready' ? '' : person.name.toUpperCase()])) });
+    assert.equal(result.sent, 1);
+    assert.deepEqual(sent, ['ready@example.org']);
+    assert.equal((await db.query("select stop_reason from crm_lead_reactivations where email='pausa@example.org'")).rows[0].stop_reason, 'sheet_pausa');
+    assert.equal((await db.query("select reason from crm_email_suppressions where email='baja@example.org'")).rows[0].reason, 'unsubscribe');
+    await db.exec("update crm_lead_reactivation_messages set delivery_status='delivered' where sent_at is not null");
+    let update;
+    await syncWebinarEmailLog(client(db), { accessToken: 'fake', request: async (_, options) => { update = JSON.parse(options.body); return { ok: true }; } });
+    assert.ok(update.data.every(item => item.range.startsWith("'POSTWEBINAR_EMAIL_LOG'!")), 'audience formulas and manual state cells remain untouched');
+    const entry = update.data.find(item => item.values[0][1] === 'ready@example.org').values[0];
+    assert.equal(entry[5], 'SENT', 'the existing COUNTIFS formula can count accepted sends');
+    assert.equal(entry[9], 'delivered');
+  } finally {
+    for (const [key, value] of Object.entries(saved)) { if (value === undefined) delete process.env[key]; else process.env[key] = value; }
+    await db.close();
+  }
+});
+
+test('webinar priority and existing contact history prevent overlap across campaigns and duplicate CRM records', async () => {
+  const db=await database();
+  try {
+    await enable(db);const id=await lead(db,'priority',{campaign_name:'Unknown'});
+    const person={email:'priority@example.org',batch:0};
+    await db.query('update crm_reactivation_settings set audience=$1 where campaign_id=$2',[JSON.stringify([person]),WEBINAR_ID]);
+    assert.equal(await enroll(db,id,person.email),null);
+    assert.equal(campaignExclusion({email:person.email},CAMPAIGN_ID,new Date(),new Set([person.email])),'webinar_priority');
+    const first=(await db.query('select enroll_commercial_lead($1,$2,$3,current_date-2,$4) as id',[WEBINAR_ID,id,person.email,JSON.stringify(person)])).rows[0].id;
+    assert.ok(first);
+    await db.query("update crm_lead_reactivations set status='completed' where id=$1",[first]);
+    assert.equal(await enroll(db,id,person.email),null);
+    const duplicate=await lead(db,'duplicate-priority');await db.query("update crm_leads set email=$1,crm_stage='Contactado' where id=$2",[person.email,duplicate]);
+    assert.equal((await db.query('select commercial_lead_block($1,$2,$3) as reason',[person.email,id,WEBINAR_ID])).rows[0].reason,'closed_or_contacted');
+  } finally { await db.close(); }
+});
+
+test('quota claims enforce each campaign limit and a combined 90-mail daily ceiling', async () => {
+  const db=await database();
+  try {
+    await enable(db);const id=await lead(db,'quota');const enrollment=await enroll(db,id,'quota@example.org');
+    const pending=(await db.query('select id from crm_lead_reactivation_messages where enrollment_id=$1 order by message_number limit 1',[enrollment])).rows[0].id;
+    for(let n=0;n<90;n++){
+      const campaign=n<30?CAMPAIGN_ID:WEBINAR_ID;
+      const e=(await db.query('insert into crm_lead_reactivations(campaign_id,email) values($1,$2) returning id',[campaign,`sent-${n}@example.org`])).rows[0].id;
+      await db.query("insert into crm_lead_reactivation_messages(enrollment_id,message_number,template,scheduled_at,status,sent_at,delivery_status) values($1,1,'test',now(),'sent',now(),'delivered')",[e]);
+    }
+    const claim=()=>db.query('select * from claim_lead_reactivation_message($1,$2)',[pending,JSON.stringify({html:'test'})]);
+    assert.equal((await claim()).rows.length,0);
+    await db.exec('update crm_reactivation_settings set daily_limit=90');
+    assert.equal((await claim()).rows.length,0,'combined limit still blocks even with room in the campaign');
+    await db.exec("update crm_lead_reactivation_messages set status='scheduled',sent_at=null where id=(select id from crm_lead_reactivation_messages where sent_at is not null limit 1)");
+    assert.equal((await claim()).rows.length,1);
+  } finally { await db.close(); }
 });

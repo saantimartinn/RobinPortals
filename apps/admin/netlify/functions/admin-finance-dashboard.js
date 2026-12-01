@@ -28,7 +28,7 @@ async function requireAdmin(event) {
 async function loadPortalFinanceRows() {
   const sb = getSupabase();
   const [{ data: users, error: usersError }, { data: payments, error: paymentsError }] = await Promise.all([
-    sb.from('users').select('id,email,nombre,apellidos,tipo,origin,has_eu_id,num_carreras,contract_signed,contract_signed_at,contract_data,pago_completed,pago_completed_at,created_at,role'),
+    sb.from('users').select('id,lead_id,email,nombre,apellidos,tipo,origin,has_eu_id,num_carreras,contract_signed,contract_signed_at,contract_data,pago_completed,pago_completed_at,created_at,role'),
     sb.from('payments').select('id,user_id,installment,amount,currency,status,unlocked_at,paid_at,invoice_number,payment_data,created_at'),
   ]);
   if (usersError) throw usersError;

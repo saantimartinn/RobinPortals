@@ -21,20 +21,20 @@ export const releaseTestExplanations: Record<string, ReleaseTestExplanation> = {
   },
   lead_ingest: {
     checks: "Que la entrada de leads puede guardar origen, fecha, correo y teléfono en el CRM, y el origen conservado en los leads de próximos cursos.",
-    execution: "Valida las columnas de crm_leads y crm_future_leads. Crea un lead TEST con correo único y curso de 1º Bachillerato, comprueba su clasificación en 2028-29 y elimina únicamente esa fila. La suite de código comprueba la extracción del curso desde web y Meta.",
-    pass: "El lead ficticio entra en próximos cursos, se asigna a 2028-29 y se elimina sin dejar rastro.",
+    execution: "Valida las columnas de crm_leads y crm_future_leads. Crea un lead TEST con correo único y curso de 1º Bachillerato, comprueba su clasificación en 2028-29 y conserva esa fila oculta en el portal. La suite de código comprueba la extracción del curso desde web y Meta.",
+    pass: "El lead ficticio entra en próximos cursos, se asigna a 2028-29 y se conserva para diagnóstico sin aparecer en las vistas del portal.",
     limit: "No envía un formulario web ni un lead desde Meta; esas entregas externas requieren eventos reales.",
   },
   crm_management: {
     checks: "Que el CRM acepta un lead nuevo y permite registrar y volver a leer un mensaje en su historial.",
-    execution: "Crea un lead TEST con correo único, llama a las funciones reales de alta y lectura de mensajes y borra el lead junto con sus registros de prueba. La suite de código valida también las reglas de duración de llamadas.",
-    pass: "El mensaje se guarda sin duración, aparece al consultar el historial y todos los datos TEST se eliminan.",
+    execution: "Crea un lead TEST con correo único, llama a las funciones reales de alta y lectura de mensajes y conserva el lead y su historial ocultos en el portal. La suite de código valida también las reglas de duración de llamadas.",
+    pass: "El mensaje se guarda sin duración, aparece al consultar el historial y los datos TEST quedan guardados y ocultos en el portal.",
     limit: "No cambia la fase ni la asignación de un lead real, ni envía comunicaciones externas.",
   },
   lost_future: {
     checks: "Que el CRM guarda la fase Lost y su motivo, y puede trasladar un lead al archivo de próximos cursos conservando su historial.",
-    execution: "Crea un lead TEST, lo marca Lost mediante la función real del CRM y llama a la función que lo traslada a 2028-29. Relee el archivo, comprueba la fase original y elimina el registro TEST.",
-    pass: "La fase y el motivo se guardan, el archivo referencia el lead original y conserva Lost en su copia; el registro de prueba se borra.",
+    execution: "Crea un lead TEST, lo marca Lost mediante la función real del CRM y llama a la función que lo traslada a 2028-29. Relee el archivo, comprueba la fase original y conserva el registro TEST oculto en el portal.",
+    pass: "La fase y el motivo se guardan, el archivo referencia el lead original y conserva Lost en su copia; el registro de prueba se conserva oculto en el portal.",
     limit: "No recupera un lead archivado ni modifica ninguno real.",
   },
   lead_to_client: {
@@ -93,7 +93,7 @@ export const releaseTestExplanations: Record<string, ReleaseTestExplanation> = {
   },
   call_booking: {
     checks: "Que una cuenta del Portal asignada a un asesor puede consultar su disponibilidad en Google Calendar.",
-    execution: "Crea una cuenta TEST, la asigna al administrador, llama a la función real de disponibilidad para dos días y elimina la cuenta. La suite de código prueba persistencia y cancelación de reservas.",
+    execution: "Crea una cuenta TEST, la asigna al administrador, llama a la función real de disponibilidad para dos días y conserva la cuenta oculta en el portal. La suite de código prueba persistencia y cancelación de reservas.",
     pass: "Calendar está conectado y la función devuelve dos días con listas válidas de huecos.",
     limit: "No ocupa un hueco, no envía una invitación real y no comprueba la conexión Calendar de todos los asesores.",
   },
@@ -117,8 +117,8 @@ export const releaseTestExplanations: Record<string, ReleaseTestExplanation> = {
   },
   login_credentials: {
     checks: "Verifica que una cuenta TEST del Portal del Alumno puede iniciar sesión con usuario y contraseña y recibir una sesión válida.",
-    execution: "Crea una cuenta temporal identificada por un ID único en la base habitual, llama al endpoint real de login, valida la cookie y consulta el estado de onboarding. Después borra exactamente esa cuenta.",
-    pass: "El login devuelve la cuenta correcta, su cookie identifica al mismo usuario y la cuenta de prueba se elimina.",
+    execution: "Crea una cuenta temporal identificada por un ID único en la base habitual, llama al endpoint real de login, valida la cookie y consulta el estado de onboarding. La cuenta se conserva para diagnóstico y no aparece en las vistas del portal.",
+    pass: "El login devuelve la cuenta correcta, su cookie identifica al mismo usuario y la cuenta de prueba se conserva oculta en el portal.",
     limit: "Comprueba el login de Alumno. El acceso compartido hacia Robin Jr y Community se verifica con las pruebas automatizadas de código, pero este test no abre sus pantallas en un navegador.",
   },
   clients_portal: {
@@ -219,14 +219,14 @@ export const releaseTestExplanations: Record<string, ReleaseTestExplanation> = {
   },
   onboarding_end_to_end: {
     checks: "Verifica las etapas previas al pago en Alumno y Robin Jr: alta TEST, origen, guardado de DNI ficticio, contrato y perfil.",
-    execution: "Crea una cuenta temporal con dos marcadores técnicos en cada base habitual. Llama a las funciones reales de cada etapa y comprueba el siguiente paso. Omite para estas cuentas los envíos de correo, Drive, Sheets y Storage; borra exactamente las cuentas creadas.",
-    pass: "Ambos portales llegan al paso de pago con DNI, contrato y perfil completados y eliminan sus cuentas TEST.",
+    execution: "Crea una cuenta temporal con dos marcadores técnicos en cada base habitual. Llama a las funciones reales de cada etapa y comprueba el siguiente paso. Omite para estas cuentas los envíos de correo, Drive, Sheets y Storage; conserva las cuentas creadas ocultas en el portal.",
+    pass: "Ambos portales llegan al paso de pago con DNI, contrato y perfil completados y conservan sus cuentas TEST ocultas en el portal.",
     limit: "No abre el frontend en un navegador, no llama al OCR ni confirma un pago. El OCR tiene sus propios tests. Los efectos externos omitidos no están incluidos en este resultado.",
   },
   payment_sandbox: {
     checks: "Verifica el pago inicial de Alumno con una orden de Revolut sandbox, el webhook firmado, el estado del cliente y una factura del mismo pago en Holded demo.",
-    execution: "Crea un usuario TEST en la base habitual y un checkout sandbox con el importe real de la primera cuota. Abre el enlace con la VISA ficticia 4929 4205 7359 5709, fecha de caducidad 12/30 y CVV 123. Revolut acepta cualquier fecha futura y cualquier CVV de tres cifras en sandbox. Al pulsar Verificar, recupera la orden, reproduce el evento ORDER_COMPLETED con el secreto de firma del webhook sandbox, vuelve a verificar el pago para comprobar idempotencia, genera una factura con el código fiscal del Portal en Holded demo y valida la subcuenta 70500001. Finalmente elimina la factura, el contacto, las cuotas y el usuario TEST.",
-    pass: "La orden queda completada, el webhook y la verificación aceptan el pago una sola vez, el cliente queda pagado y la factura demo corresponde al mismo pago y a la subcuenta de Alumno. La limpieza termina correctamente.",
+    execution: "Crea un usuario TEST en la base habitual y un checkout sandbox con el importe real de la primera cuota. Abre el enlace con la VISA ficticia 4929 4205 7359 5709, fecha de caducidad 12/30 y CVV 123. Revolut acepta cualquier fecha futura y cualquier CVV de tres cifras en sandbox. Al pulsar Verificar, recupera la orden, reproduce el evento ORDER_COMPLETED con el secreto de firma del webhook sandbox, vuelve a verificar el pago para comprobar idempotencia, genera una factura con el código fiscal del Portal en Holded demo y valida la subcuenta 70500001. Finalmente limpia la factura y el contacto de Holded demo. El usuario, las cuotas y los intentos TEST se conservan ocultos en el portal.",
+    pass: "La orden queda completada, el webhook y la verificación aceptan el pago una sola vez, el cliente queda pagado y la factura demo corresponde al mismo pago y a la subcuenta de Alumno. La limpieza de Holded demo termina y los registros del portal se conservan ocultos.",
     limit: "El evento firmado se entrega al handler desde la prueba, tanto en local como en producción; no verifica la entrega de red desde Revolut. La prueba cubre el pago inicial de Alumno; Robin Jr y Community tienen pruebas separadas de configuración y subcuenta.",
   },
 };

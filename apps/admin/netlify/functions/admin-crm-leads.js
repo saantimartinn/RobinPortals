@@ -1,9 +1,10 @@
+const { isTestRecord } = require('../../../../packages/auth/release-test.cjs');
 // Netlify handler for /api/admin/crm/leads; it owns the HTTP boundary and hands reusable work to server modules.
 const { getSupabase } = require('../../lib/supabase');
 const { getAdminSupabase } = require('../../lib/admin-supabase');
 const { readSessionFromEvent } = require('../../lib/auth');
 const { findAdminForSession } = require('../../lib/admin-auth');
-const { json, methodNotAllowed, serverError, parseJsonBody } = require('../../lib/http');
+const { json, methodNotAllowed, serverError, parseJsonBody, verifyOrigin } = require('../../lib/http');
 const { isBlockedLeadName } = require('../../lib/crm-lead-ingest');
 const { resolveCrmOwner, syncCrmIdentity } = require('../../lib/crm-identity');
 
@@ -71,7 +72,7 @@ exports.handler = async (event) => {
         .order('source_created_at', { ascending: false, nullsFirst: false })
         .order('created_at', { ascending: false, nullsFirst: false });
       if (error) throw error;
-      const leads = (data || []).filter((lead) => !lead.is_test && lead.source_payload?.simulated !== true);
+      const leads = (data || []).filter((lead) => !isTestRecord(lead));
       const campaignNames = await metaCampaignNames(leads);
       return json({ leads: leads.map((lead) => {
         const adId = metaAdId(lead);
@@ -80,6 +81,21 @@ exports.handler = async (event) => {
       }) });
     }
     const body = parseJsonBody(event);
+    if (!body) return json({ error: 'invalid_json' }, { statusCode: 400 });
+    if (event.httpMethod === 'POST' && body.action === 'return_to_inbox') {
+      if (!verifyOrigin(event)) return json({ error: 'bad_origin' }, { statusCode: 403 });
+      if (typeof body.id !== 'string' || !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(body.id) || typeof body.fromFuture !== 'boolean') {
+        return json({ error: 'invalid_request', detail: 'Falta identificar el lead y su sección de origen.' }, { statusCode: 400 });
+      }
+      const actor = await syncCrmIdentity(crm, admin);
+      const { data, error } = await crm.rpc('return_crm_lead_to_inbox', {
+        p_lead_id: body.id, p_from_future: body.fromFuture, p_actor_id: actor.available ? admin.id : null,
+      });
+      if (error?.code === 'P0002') return json({ error: 'lead_not_found', detail: 'El lead ya no está en esta sección. Recarga la bandeja para comprobarlo.' }, { statusCode: 404 });
+      if (error?.code === '22023' || error?.code === '23505') return json({ error: 'lead_changed', detail: 'El lead ya está activo o ha sido asignado. Recarga la bandeja antes de continuar.' }, { statusCode: 409 });
+      if (error) throw error;
+      return json({ lead: data });
+    }
     if (event.httpMethod === 'POST') {
       const isGroup = Array.isArray(body.leads);
       const inputs = isGroup ? body.leads.slice(0, 200) : [body];

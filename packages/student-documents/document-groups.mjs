@@ -25,12 +25,16 @@ export function groupStudentDocumentsByCareer(documents = [], careers = [], { sh
     const name = normalizeDocumentName(document.name);
     const matchingGroups = groups.filter(({ career, requiredNames }) =>
       career.id === document.career_template_id || (name && requiredNames.has(name)) || (shareUnlinkedDocuments && !document.career_template_id));
-    const entry = { document, deadline: document.deadline || null, careerNames: matchingGroups.map((group) => group.label) };
+    const entry = { document, deadline: document.no_deadline ? null : document.deadline || null,
+      noDeadline: document.no_deadline === true, careerNames: matchingGroups.map((group) => group.label) };
     if (!matchingGroups.length) ungrouped.push(entry);
     else matchingGroups.forEach((group) => {
       const requirement = (group.career.required_docs || []).find((item) =>
         item?.type !== 'event' && normalizeDocumentName(item?.name) === name);
-      group.documents.push({ ...entry, deadline: requirement?.deadline || entry.deadline });
+      const customDeadline = document.source === 'admin_custom' && (entry.deadline || entry.noDeadline);
+      group.documents.push(customDeadline ? { ...entry } : { ...entry,
+        deadline: requirement?.no_deadline ? null : requirement?.deadline || entry.deadline,
+        noDeadline: requirement ? requirement.no_deadline === true : entry.noDeadline });
     });
   }
 

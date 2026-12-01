@@ -1,3 +1,4 @@
+const { isTestRecord } = require('../../../../packages/auth/release-test.cjs');
 // Netlify handler for /api/admin/sales/dashboard; it owns the HTTP boundary and hands reusable work to server modules.
 const { getSupabase } = require('../../lib/supabase');
 const { getAdminSupabase } = require('../../lib/admin-supabase');
@@ -165,11 +166,11 @@ async function loadRows() {
   if (paymentsError) throw paymentsError;
   const testLeadIds = new Set((leads || []).filter((lead) => lead.is_test || lead.source_payload?.simulated === true).map((lead) => String(lead.id)));
   const realLeads = (leads || []).filter((lead) => !lead.is_test && lead.source_payload?.simulated !== true);
-  const realUsers = (users || []).filter((user) => !isApplicationAdmin(user) && !testLeadIds.has(String(user.lead_id || '')));
+  const realUsers = (users || []).filter((user) => !isApplicationAdmin(user) && !isTestRecord(user) && !testLeadIds.has(String(user.lead_id || '')));
   const realUserIds = new Set(realUsers.map((user) => String(user.id)));
   return {
     users: realUsers,
-    payments: (payments || []).filter((payment) => !isPaymentAnnulled(payment) && realUserIds.has(String(payment.user_id))),
+    payments: (payments || []).filter((payment) => !isPaymentAnnulled(payment) && !isTestRecord(payment) && realUserIds.has(String(payment.user_id))),
     leads: realLeads,
     events: events.rows,
     sessions: sessions.rows,

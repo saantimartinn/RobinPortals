@@ -331,6 +331,17 @@ export function AdminApp({ authUser, onLogout }: { authUser: PortalAdmin; onLogo
     setLeadLostDates(withoutLead);
   }
 
+  async function returnLeadToInbox(id: string, fromFuture: boolean) {
+    const lead = await adminDataClient.returnLeadToInbox(id, fromFuture);
+    setCrmContacts((contacts) => [lead, ...contacts.filter((contact) => contact.id !== lead.id)]);
+    setLeadOwners((owners) => ({ ...owners, [lead.id]: lead.owner }));
+    setLeadStages((stages) => ({ ...stages, [lead.id]: lead.stage || "Por contactar" }));
+    setLeadCategories((categories) => ({ ...categories, [lead.id]: lead.category || "" }));
+    setLeadHeat((values) => ({ ...values, [lead.id]: lead.heat ?? 50 }));
+    setLeadNotes((notes) => ({ ...notes, [lead.id]: lead.notes || "" }));
+    setLeadLostDates((dates) => ({ ...dates, [lead.id]: lead.lostAt || "" }));
+  }
+
   function addAdmin(name: string) {
     const cleanName = name.trim();
     if (!cleanName || admins.some((admin) => admin.toLowerCase() === cleanName.toLowerCase())) return;
@@ -476,6 +487,7 @@ export function AdminApp({ authUser, onLogout }: { authUser: PortalAdmin; onLogo
               leadStages={leadStages}
               onMoveLead={moveLead}
               onMoveLeadToFuture={moveLeadToFuture}
+              onReturnLeadToInbox={returnLeadToInbox}
               onQualifyLead={qualifyLead}
               leadCategories={leadCategories}
               onCategorizeLead={(id, category) => { setLeadCategories((categories) => ({ ...categories, [id]: category })); persistLead(id, { category }); }}

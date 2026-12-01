@@ -1,3 +1,4 @@
+const { isTestRecord } = require('../../../../packages/auth/release-test.cjs');
 // Netlify handler for /api/payments; it owns the HTTP boundary and hands reusable work to server modules.
 const { getSupabase } = require('../../lib/supabase');
 const { readSessionFromEvent } = require('../../lib/auth');
@@ -20,7 +21,7 @@ exports.handler = async (event) => {
     if (error || !u) return json({ error: 'unauthorized' }, { statusCode: 401 });
 
     const rows = await ensurePayments(sb, u);
-    const payments = rows.map((p) => ({
+    const payments = rows.filter(payment => !isTestRecord(payment)).map((p) => ({
       id: p.id,
       installment: p.installment,
       amount: Number(p.amount),

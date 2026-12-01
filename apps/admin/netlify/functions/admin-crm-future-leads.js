@@ -1,3 +1,4 @@
+const { isTestRecord } = require('../../../../packages/auth/release-test.cjs');
 // Netlify handler for /api/admin/crm/future-leads; it owns the HTTP boundary and hands reusable work to server modules.
 const { getSupabase } = require('../../lib/supabase');
 const { getAdminSupabase } = require('../../lib/admin-supabase');
@@ -26,7 +27,7 @@ exports.handler = async (event) => {
         const { data, error } = await crm.from('crm_future_leads').select('*')
           .order('moved_at', { ascending: false }).order('id', { ascending: false }).range(offset, offset + 999);
         if (error) throw error;
-        leads.push(...(data || []).filter((lead) => !lead.lead_snapshot?.is_test && lead.lead_snapshot?.source_payload?.simulated !== true));
+        leads.push(...(data || []).filter((lead) => !isTestRecord(lead.lead_snapshot)));
         if (!data || data.length < 1000) break;
       }
       return json({ leads });

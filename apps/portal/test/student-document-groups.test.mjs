@@ -62,6 +62,37 @@ test('conserva la fecha propia del expediente cuando no hay fecha de carrera', (
   const other=groupStudentDocumentsByCareer([{id:'other',deadline:'2027-04-01'}],[]);
   assert.equal(other.ungrouped[0].deadline,'2027-04-01');
 });
+test('un documento sin deadline no hereda fechas antiguas ni el plazo de otra carrera', () => {
+  const document = {id:'cv',name:'CV',deadline:'2027-01-15',status:'validated'};
+  const assigned = [
+    {id:'a',required_docs:[{name:'CV',deadline:null,no_deadline:true}]},
+    {id:'b',required_docs:[{name:'CV',deadline:'2027-02-20'}]},
+  ];
+  const result = groupStudentDocumentsByCareer([document],assigned);
+  assert.equal(result.groups[0].documents[0].deadline,null);
+  assert.equal(result.groups[0].documents[0].noDeadline,true);
+  assert.equal(result.groups[1].documents[0].deadline,'2027-02-20');
+  assert.equal(result.groups[1].documents[0].document,document);
+});
+test('los documentos sueltos muestran su fecha o la elección explícita de no tener deadline', () => {
+  const result = groupStudentDocumentsByCareer([
+    {id:'dated',name:'Carta adicional',source:'admin_custom',deadline:'2027-04-01',no_deadline:false},
+    {id:'undated',name:'Certificado adicional',source:'admin_custom',deadline:null,no_deadline:true},
+    {id:'legacy',name:'Documento antiguo',source:'admin_custom'},
+  ],[]);
+  assert.equal(result.ungrouped[0].deadline,'2027-04-01');
+  assert.equal(result.ungrouped[1].deadline,null);
+  assert.equal(result.ungrouped[1].noDeadline,true);
+  assert.equal(result.ungrouped[2].noDeadline,false);
+});
+test('un documento manual conserva su deadline aunque comparta nombre con un requisito de carrera', () => {
+  const assigned = [{id:'a',required_docs:[{name:'CV',deadline:'2027-02-20'}]}];
+  const dated = groupStudentDocumentsByCareer([{id:'cv',name:'CV',source:'admin_custom',deadline:'2027-04-01'}],assigned);
+  assert.equal(dated.groups[0].documents[0].deadline,'2027-04-01');
+  const undated = groupStudentDocumentsByCareer([{id:'cv',name:'CV',source:'admin_custom',no_deadline:true}],assigned);
+  assert.equal(undated.groups[0].documents[0].deadline,null);
+  assert.equal(undated.groups[0].documents[0].noDeadline,true);
+});
 test('el marcador cuenta como entregados los aprobados y pendientes de revisión, excluyendo rechazados y ausentes', async () => {
   const {studentDocumentProgress}=await import('../../../packages/student-documents/document-groups.mjs');
   const entries=[{document:{status:'validated'}},{document:{status:'pending_review'}},{document:{status:'required'}},{document:{status:'rejected'}}];

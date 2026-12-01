@@ -1,3 +1,4 @@
+const { isTestRecord } = require('../../../packages/auth/release-test.cjs');
 // Server-side sales dashboard helpers used by request handlers; provider calls and domain rules stay behind this boundary.
 const {
   bucketKey,
@@ -96,12 +97,15 @@ function campaignMatches(leadCampaign, metaCampaign) {
 }
 
 function buildSalesDashboard({ period, bounds: suppliedBounds, leads, users, payments, marketingExpense, marketingAvailable, metaCampaigns, metaDaily = [], metaAvailable, metaCurrency = 'EUR', crmEvents = [], crmSessions = [], crmUsers = [], crmApplications = [], crmAvailability = {}, historicalFacts = [] }) {
+  const hiddenUserIds = new Set(users.filter(isTestRecord).map(user => String(user.id)));
+  users = users.filter(user => !isTestRecord(user));
+  payments = payments.filter(payment => !isTestRecord(payment) && !hiddenUserIds.has(String(payment.user_id)));
   const bounds = suppliedBounds || periodBounds(period);
   const indexes = userIndexes(users);
   const usersById = new Map(users.map((user) => [String(user.id), user]));
   const nativeLeads = leads.filter((lead) => {
     const raw = leadDate(lead);
-    return !lead.is_test && lead.source_payload?.simulated !== true && isNativeLead(lead) && raw && new Date(raw) >= new Date(CRM_HISTORY_CUTOVER);
+    return !isTestRecord(lead) && isNativeLead(lead) && raw && new Date(raw) >= new Date(CRM_HISTORY_CUTOVER);
   });
   const historicalCohort = historicalFacts.filter((fact) => fact.acquired_at && inBounds(new Date(fact.acquired_at), bounds));
   const historicalByPortalUserId = new Map(historicalFacts

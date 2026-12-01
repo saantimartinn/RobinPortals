@@ -1,3 +1,4 @@
+const { isTestRecord } = require('../../../../packages/auth/release-test.cjs');
 // Netlify handler for /api/payments; it owns the HTTP boundary and hands reusable work to server modules.
 const { getSupabase } = require('../../lib/supabase');
 const { readSessionFromEvent } = require('../../lib/auth');
@@ -21,7 +22,7 @@ exports.handler = async (event) => {
     const rows = await ensurePayments(sb, u);
     // Los pagos anulados se conservan para auditoría administrativa, pero ya no
     // son un cobro ni una factura disponibles para la familia.
-    const payments = rows.filter((p) => !isPaymentAnnulled(p)).map((p) => ({
+    const payments = rows.filter((p) => !isPaymentAnnulled(p) && !isTestRecord(p)).map((p) => ({
       id: p.id,
       installment: p.installment,
       amount: Number(p.amount),

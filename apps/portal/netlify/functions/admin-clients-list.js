@@ -1,3 +1,4 @@
+const { isTestRecord } = require('../../../../packages/auth/release-test.cjs');
 const { scopeClients } = require('../../lib/client-access');
 /**
  * GET /api/admin/clients
@@ -50,7 +51,7 @@ exports.handler = async (event) => {
     if (e2) throw e2;
 
     // Por seguridad, nunca devolver otro admin/supervisor como cliente.
-    const list = await attachStudentPhones(sb, (clients || []).filter((client) => !hasApplicationAdminRole(client)));
+    const list = await attachStudentPhones(sb, (clients || []).filter((client) => !hasApplicationAdminRole(client) && !isTestRecord(client)));
     const ids = list.map((client) => client.id);
     let notesByUser = new Map();
     if (ids.length) {

@@ -1,3 +1,4 @@
+const { isTestRecord } = require('../../../../packages/auth/release-test.cjs');
 /**
  * GET /api/admin/clients/all
  * Devuelve TODOS los clientes de la base (no admins) con su estado de asignación.
@@ -37,7 +38,7 @@ exports.handler = async (event) => {
 
     const clients = await attachStudentPhones(sb, (rows || []).filter((r) => {
       const isAdminRow = isApplicationAdmin(r);
-      return !isAdminRow;
+      return !isAdminRow && !isTestRecord(r);
     }));
 
     return json({ admin_email: adminEmail, clients });

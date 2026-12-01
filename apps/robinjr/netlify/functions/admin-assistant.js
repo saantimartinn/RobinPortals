@@ -1,3 +1,4 @@
+const { isTestRecord } = require('../../../../packages/auth/release-test.cjs');
 const { scopeClients } = require('../../lib/client-access');
 /**
  * POST /api/admin/assistant
@@ -61,10 +62,11 @@ exports.handler = async (event) => {
     // 1) Clientes del admin
     const { query: clientQuery } = await scopeClients(sb
       .from('users')
-      .select('id, lead_id, email, nombre, apellidos, application_phase, phase_changed_at, tipo, num_carreras, pago_completed, created_at, updated_at, historial, intereses, academic_system, academic_subjects, questionnaire'), admin);
-    const { data: clients, error: ec } = await clientQuery
+      .select('id, lead_id, email, contract_data, nombre, apellidos, application_phase, phase_changed_at, tipo, num_carreras, pago_completed, created_at, updated_at, historial, intereses, academic_system, academic_subjects, questionnaire'), admin);
+    const { data: clientRows, error: ec } = await clientQuery
       .order('created_at', { ascending: false });
     if (ec) throw ec;
+    const clients = (clientRows || []).filter(client => !isTestRecord(client));
     if (focusUserId && !(clients || []).some(client => client.id === focusUserId)) {
       return json({ error: 'focus_not_assigned' }, { statusCode: 403 });
     }
@@ -77,7 +79,7 @@ exports.handler = async (event) => {
         .from('payments')
         .select('user_id, installment, amount, currency, status, unlocked_at, paid_at')
         .in('user_id', clientIds);
-      payments = data || [];
+      payments = (data || []).filter(payment => !isTestRecord(payment));
     }
 
     // 3) Documentos: sólo metadata

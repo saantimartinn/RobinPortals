@@ -10,7 +10,7 @@ export function careerTimelineItems(careers = []) {
     ...requirement,
     id: requirement.id || `${career.id || 'career'}-${index}`,
     type: requirement.type === "event" ? "event" : "document",
-    deadline: requirement.deadline || null,
+    deadline: requirement.no_deadline ? null : requirement.deadline || null,
     careerId: career.id,
     careerName: career.name,
     university: career.university,
@@ -57,8 +57,8 @@ export function CareerRequirementsTimeline({ careers = [], title = "Timeline de 
                       </div>
                       <Badge tone={isEvent ? "amber" : "blue"}>{isEvent ? t("Evento") : t("Documento")}</Badge>
                     </div>
-                    <div className={`mt-2 text-xs font-semibold ${item.deadline ? "text-slate-700" : "text-amber-600"}`}>
-                      <CalendarDays className="inline h-3.5 w-3.5 mr-1.5 -mt-0.5" />{formatDeadline(item.deadline)}
+                    <div className={`mt-2 text-xs font-semibold ${item.deadline || item.no_deadline ? "text-slate-700" : "text-amber-600"}`}>
+                      <CalendarDays className="inline h-3.5 w-3.5 mr-1.5 -mt-0.5" />{item.no_deadline ? t("Sin deadline") : formatDeadline(item.deadline)}
                     </div>
                   </div>
                 </div>

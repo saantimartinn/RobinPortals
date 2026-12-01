@@ -1,3 +1,4 @@
+const { isTestRecord } = require('../../../../packages/auth/release-test.cjs');
 const { canManageClient } = require('../../lib/client-access');
 /**
  * /api/admin/notifications
@@ -54,13 +55,16 @@ exports.handler = async (event) => {
       if (uids.length) {
         const { data: us } = await sb
           .from('users')
-          .select('id, nombre, apellidos, email, lead_id')
+          .select('id, nombre, apellidos, email, lead_id, contract_data')
           .in('id', uids);
         (us || []).forEach((u) => { usersById[u.id] = u; });
       }
-      const out = (notifs || []).map((n) => {
+      const out = (notifs || []).filter(notification => {
+        const addressed = recipients.filter(row => row.notification_id === notification.id);
+        return !addressed.length || addressed.some(row => !isTestRecord(usersById[row.user_id]));
+      }).map((n) => {
         const recs = recipients
-          .filter((r) => r.notification_id === n.id)
+          .filter((r) => r.notification_id === n.id && !isTestRecord(usersById[r.user_id]))
           .map((r) => ({
             user_id: r.user_id,
             status: r.status,

@@ -70,23 +70,11 @@ async function withFixture(app, run) {
     }
     const { data: created, error: createError } = await sb.from('users').insert(row).select('id,lead_id,email,username,role').single();
     if (createError) throw new Error(`${app}: no se pudo crear la cuenta de prueba: ${createError.message}`);
-    let failure;
-    let result;
-    try {
-      if (!isReleaseTestUser(created) || created.lead_id !== leadId || created.email !== email) {
-        throw new Error(`${app}: los marcadores de la cuenta de prueba no coinciden; id ${created.id}`);
-      }
-      result = await run({ sb, modules, created, email, password });
-    } catch (error) {
-      failure = error;
+    if (!isReleaseTestUser(created) || created.lead_id !== leadId || created.email !== email) {
+      throw new Error(`${app}: los marcadores de la cuenta de prueba no coinciden; id ${created.id}`);
     }
-    const { data: removed, error: deleteError } = await sb.from('users').delete()
-      .eq('id', created.id).eq('lead_id', leadId).eq('email', email).select('id');
-    if (deleteError || removed?.length !== 1) {
-      throw new Error(`${app}: limpieza fallida para la cuenta de prueba ${created.id}: ${deleteError?.message || 'no se borró exactamente una fila'}${failure ? `; test: ${failure.message}` : ''}`);
-    }
-    if (failure) throw failure;
-    return result;
+    // Keep successful and failed fixtures for diagnosis; read models hide them.
+    return run({ sb, modules, created, email, password });
   });
 }
 
@@ -101,7 +89,7 @@ async function loginCredentials() {
     if (session?.uid !== created.id) throw new Error('La sesión no identifica a la cuenta de prueba');
     const state = await call(modules.state, 'GET', cookie, undefined, 'Estado de onboarding');
     if (state.payload.next_step !== 'origin') throw new Error('La sesión no puede consultar el estado de la cuenta');
-    return 'Cuenta TEST creada, login real aceptado, sesión verificada y cuenta eliminada.';
+    return 'Cuenta TEST creada, login real aceptado, sesión verificada y cuenta conservada y oculta en el portal.';
   });
 }
 
@@ -143,7 +131,7 @@ async function onboardingFor(app) {
       academic_subjects: [{ name: 'Matemáticas' }],
     }, 'Perfil');
     await state('payment');
-    return `${app}: alta TEST, origen, guardado de DNI, contrato y perfil correctos; cuenta eliminada.`;
+    return `${app}: alta TEST, origen, guardado de DNI, contrato y perfil correctos; cuenta conservada y oculta en el portal.`;
   });
 }
 

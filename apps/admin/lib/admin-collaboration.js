@@ -1,3 +1,4 @@
+const { isTestRecord } = require('../../../packages/auth/release-test.cjs');
 const { checked, emailOf, isAdmin, sourceDatabase } = require('../../../packages/admin-collaboration/access.cjs');
 const { isProAdmin } = require('./admin-profiles');
 const { uuid } = require('./validation');
@@ -26,9 +27,9 @@ async function listCollaboration(db, actor, { admin_id, portal = 'portal' } = {}
   if (!PORTALS.includes(portal) || portal === 'admin') fail('invalid_portal');
   const source = getSource(portal);
   const table = portal === 'community' ? 'subscribers' : 'users';
-  const clients = await checked(source.from(table).select('id,nombre,apellidos,email,role,assigned_to').eq('assigned_to', emailOf(actor)).order('nombre')) || [];
+  const clients = await checked(source.from(table).select(portal === 'community' ? 'id,lead_id,nombre,apellidos,email,role,assigned_to' : 'id,lead_id,nombre,apellidos,email,role,assigned_to,contract_data').eq('assigned_to', emailOf(actor)).order('nombre')) || [];
   const shares = await checked(db.from('admin_client_shares').select('client_id').eq('pro_admin_id', actor.id).eq('admin_id', admin_id).eq('portal', portal)) || [];
-  return { links, clients: clients.filter(client => !isAdmin(client) && client.role !== 'subscriber_admin'), shared_ids: shares.map(row => row.client_id) };
+  return { links, clients: clients.filter(client => !isAdmin(client) && client.role !== 'subscriber_admin' && !isTestRecord(client)), shared_ids: shares.map(row => row.client_id) };
 }
 
 async function changeCollaboration(db, actor, body, getSource = sourceDatabase) {

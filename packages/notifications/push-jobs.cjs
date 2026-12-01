@@ -1,4 +1,5 @@
 const { sendPush } = require('./apns.cjs');
+const { isTestRecord } = require('../auth/release-test.cjs');
 
 async function rows(query) {
   const result = await query;
@@ -22,19 +23,20 @@ function chunks(items, size = 500) {
 }
 
 async function resolveIds(db, audience, table, isClient, strict = true) {
-  const fields = table === 'subscribers' ? 'id,role,subscription_status' : 'id,role,email';
+  const fields = table === 'subscribers' ? 'id,role,subscription_status,lead_id,email' : 'id,role,email,lead_id,contract_data';
+  const eligibleUser = user => isClient(user) && !isTestRecord(user);
   if (audience.mode === 'selected') {
     const ids = [...new Set((audience.user_ids || []).filter(id => /^[a-f0-9-]{36}$/i.test(id)))];
     if (!ids.length || ids.length !== audience.user_ids.length) throw new Error('invalid_recipients');
     const users = [];
     for (const batch of chunks(ids)) users.push(...await pages(() => db.from(table).select(fields).in('id', batch)));
-    if (strict && (users.length !== ids.length || users.some(user => !isClient(user)))) throw new Error('invalid_recipients');
-    const eligible = new Set(users.filter(isClient).map(user => user.id));
+    if (strict && (users.length !== ids.length || users.some(user => !eligibleUser(user)))) throw new Error('invalid_recipients');
+    const eligible = new Set(users.filter(eligibleUser).map(user => user.id));
     return ids.filter(id => eligible.has(id));
   }
   if (!['all', 'installed'].includes(audience.mode)) throw new Error('invalid_audience');
   const users = await pages(() => db.from(table).select(fields).order('id'));
-  const ids = users.filter(isClient).map(user => user.id);
+  const ids = users.filter(eligibleUser).map(user => user.id);
   if (audience.mode === 'all' || !ids.length) return ids;
   const devices = [];
   for (const batch of chunks(ids)) devices.push(...await pages(() => db.from('mobile_push_devices').select('user_id,token').eq('enabled', true).in('user_id', batch).order('token')));

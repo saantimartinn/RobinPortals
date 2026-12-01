@@ -238,7 +238,7 @@ export function DocumentosCliente() {
     }] : []),
   ];
 
-  function renderDoc({ document: d, careerNames, deadline }, groupKey) {
+  function renderDoc({ document: d, careerNames, deadline, noDeadline }, groupKey) {
     const dueDate = formatDocumentDeadline(deadline);
     const info = statusLabel(d.status);
     const inputId = `upload-input-${groupKey}-${d.id}`;
@@ -248,7 +248,7 @@ export function DocumentosCliente() {
           <div className="min-w-0 flex-1">
             <div className="text-sm font-medium text-slate-900">{t(d.name)}</div>
             <div className="student-document-deadline"><CalendarDays size={13} aria-hidden="true" />
-              {dueDate ? <span>{t("Fecha límite: ")}<time dateTime={deadline}>{dueDate}</time></span> : <span>{t("Sin fecha asignada")}</span>}
+              {dueDate ? <span>{t("Fecha límite: ")}<time dateTime={deadline}>{dueDate}</time></span> : <span>{t(noDeadline ? "Sin deadline" : "Sin fecha asignada")}</span>}
             </div>
             <div className="text-xs text-slate-400">
               {d.required ? t("Obligatorio") : t("Opcional")}

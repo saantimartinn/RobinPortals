@@ -10,10 +10,10 @@ export function unitourEvent(campaign?: string): EventLeadSection | undefined {
   return campaign?.trim().toLowerCase().match(/^unitour (lisboa|canarias|valencia)$/)?.[1] as EventLeadSection | undefined;
 }
 
-export function leadInboxSection(contact: Pick<Contact, "createdAt" | "stage" | "owner" | "retargetingReservationAt">, stage = contact.stage || "Por contactar", owner = contact.owner || "", now = Date.now()): "active" | "definitive" | "overdue" | null {
+export function leadInboxSection(contact: Pick<Contact, "createdAt" | "stage" | "owner" | "retargetingReservationAt" | "inboxReturnedAt">, stage = contact.stage || "Por contactar", owner = contact.owner || "", now = Date.now()): "active" | "definitive" | "overdue" | null {
   if (stage === "Lost") return "definitive";
   if (stage !== "Por contactar" || owner.trim()) return null;
-  const enteredAt = leadEntryTimestamp(contact.retargetingReservationAt) || leadEntryTimestamp(contact.createdAt);
+  const enteredAt = Math.max(leadEntryTimestamp(contact.inboxReturnedAt), leadEntryTimestamp(contact.retargetingReservationAt), leadEntryTimestamp(contact.createdAt));
   return enteredAt > 0 && now - enteredAt > 30 * 86400000 ? "overdue" : "active";
 }
 

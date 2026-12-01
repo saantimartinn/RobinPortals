@@ -31,14 +31,14 @@ export function LeadReactivation({ leadId }: { leadId: string }) {
     catch (error) { setNotice(error instanceof Error ? error.message : "No se pudo enviar la prueba"); }
     finally { setBusy(false); }
   }
-  return <section className="lead-calls"><h3>Reactivación · Holanda &gt;30 días</h3>
+  return <section className="lead-calls"><h3>{data?.campaignTitle || 'Seguimiento por correo'}</h3>
     {error ? <p role="alert">{error} <Button variant="outline" onClick={() => setRetry(value => value + 1)}>Reintentar</Button></p> : !data ? <p>Cargando secuencia…</p> : <>
-      <p><strong>{data.count} / 8 correos enviados</strong> · {data.enabled ? "Automatización activada" : "Automatización desactivada"}</p>
+      <p><strong>{data.count} / {data.messages.length || 8} correos enviados</strong> · {data.enabled ? "Automatización activada" : "Automatización desactivada"}</p>
       {data.setupPending && <p role="status">La secuencia está pendiente de configuración. Los envíos están desactivados.</p>}
       {data.blocked && <p role="alert">Los envíos están detenidos por una incidencia en las conexiones. Revisa Gmail, calendario y eventos de correo antes de continuar.</p>}
       <p>{data.enrollment ? statuses[data.enrollment.status] : "Sin inscripción"}{(data.enrollment?.stop_reason || data.exclusion) && ` · ${reasons[data.enrollment?.stop_reason || data.exclusion || ""] || "Excluido de la secuencia"}`}</p>
       {data.messages.length > 0 && <div className="lead-call-history">{data.messages.map(message => <article key={message.id}><div><strong>Correo {message.message_number} · {statuses[message.status] || message.status}</strong></div><p>{new Date(message.sent_at || message.scheduled_at).toLocaleString("es-ES", { timeZone: "Europe/Madrid", dateStyle: "short", timeStyle: "short" })} · Madrid{message.delivery_status && ` · ${statuses[message.delivery_status] || message.delivery_status}`}</p>{message.error && <small>Este envío requiere revisión.</small>}</article>)}</div>}
-      <div className="lead-call-form"><label>Vista previa <select value={number} disabled={busy} onChange={event => { setNumber(Number(event.target.value)); setPreview(null); }}>{data.templates.map(template => <option key={template.number} value={template.number}>{template.number}. {template.subject} · día {template.day}</option>)}</select></label>
+      <div className="lead-call-form"><label>Vista previa <select value={number} disabled={busy} onChange={event => { setNumber(Number(event.target.value)); setPreview(null); }}>{data.templates.map(template => <option key={template.number} value={template.number}>{template.number}. {template.subject}{template.day !== undefined ? ` · día ${template.day}` : ''}</option>)}</select></label>
         <Button type="button" variant="outline" disabled={busy} onClick={() => void openPreview()}>{busy ? "Cargando…" : "Ver correo"}</Button>
       </div>
       {preview && <><p><strong>{preview.subject}</strong></p><iframe title="Vista previa del correo de reactivación" sandbox="" srcDoc={preview.html} style={{ width: "100%", height: 560, border: "1px solid #d9dce5", borderRadius: 12 }} /><p>La prueba se enviará a {data.testTo}.</p><Button type="button" variant="outline" disabled={busy} onClick={() => void sendTest()}>Enviar prueba</Button></>}

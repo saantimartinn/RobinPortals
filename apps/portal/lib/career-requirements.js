@@ -18,15 +18,17 @@ function requirementId(value) {
 
 function normalizeCareerRequirement(raw = {}) {
   const type = raw.type === 'event' ? 'event' : 'document';
+  const noDeadline = type === 'document' && raw.no_deadline === true;
   const base = {
     id: requirementId(raw.id),
     type,
     name: String(raw.name || '').trim(),
-    deadline: normalizeDeadline(raw.deadline),
+    deadline: noDeadline ? null : normalizeDeadline(raw.deadline),
   };
   if (type === 'event') return { ...base, required: false };
   return {
     ...base,
+    ...(noDeadline ? { no_deadline: true } : {}),
     required: raw.required !== false,
     template_path: raw.template_path || null,
     template_filename: raw.template_filename || null,

@@ -1,3 +1,4 @@
+const { isTestRecord } = require('../../../packages/auth/release-test.cjs');
 const { scopeClients } = require('./client-access');
 // Server-side admin dashboard helpers used by request handlers; provider calls and domain rules stay behind this boundary.
 const { ADMIN_EMAILS } = require('./admins');
@@ -16,14 +17,14 @@ function daysBetween(a, b) {
 async function loadAdminDashboard(sb, admin, adminEmail) {
   // --- 2) Clientes asignados ---
   const baseSelect =
-    'id, display_id, lead_id, username, email, role, requires_onboarding, dni_completed, profile_completed, pago_completed, nombre, apellidos, questionnaire, intereses, assigned_to, application_phase, phase_changed_at, tipo, num_carreras, created_at, updated_at';
+    'id, display_id, lead_id, username, email, role, contract_data, requires_onboarding, dni_completed, profile_completed, pago_completed, nombre, apellidos, questionnaire, intereses, assigned_to, application_phase, phase_changed_at, tipo, num_carreras, created_at, updated_at';
 
   const { query: clientQuery } = await scopeClients(sb.from('users').select(baseSelect), admin);
   const { data: clientRows, error: clientsError } = await clientQuery.order('created_at', { ascending: false });
   if (clientsError) throw clientsError;
   let clients = clientRows || [];
 
-  clients = clients.filter((client) => !hasApplicationAdminRole(client));
+  clients = clients.filter((client) => !hasApplicationAdminRole(client) && !isTestRecord(client));
 
   // Añadir métricas derivadas: días en fase
   const clientsWithPhones = await attachStudentPhones(sb, clients);
@@ -47,7 +48,7 @@ async function loadAdminDashboard(sb, admin, adminEmail) {
       .select('id, user_id, installment, amount, currency, status, unlocked_at, paid_at, invoice_number, payment_data, created_at')
       .in('user_id', clientIds);
     if (ep) console.error('admin-dashboard payments error', ep);
-    payments = (p || []).map((payment) => ({ ...payment, status: effectivePaymentStatus(payment) }));
+    payments = (p || []).filter(payment => !isTestRecord(payment)).map((payment) => ({ ...payment, status: effectivePaymentStatus(payment) }));
   }
 
   // --- 4) Documentos: sólo metadata, sin binarios ---
@@ -157,7 +158,8 @@ async function loadAdminDashboard(sb, admin, adminEmail) {
     .eq('admin_email', adminEmail)
     .order('created_at', { ascending: false });
   if (tasksError) throw tasksError;
-  const tasks = taskRows || [];
+  const hiddenIds = new Set((clientRows || []).filter(isTestRecord).map(client => client.id));
+  const tasks = (taskRows || []).filter(task => !hiddenIds.has(task.user_id));
 
   // --- 7) Team (carga de clientes por admin) ---
   let team = [];
@@ -165,11 +167,11 @@ async function loadAdminDashboard(sb, admin, adminEmail) {
     const adminEmailsList = Array.from(ADMIN_EMAILS);
     const { data: counts, error: ec } = await sb
       .from('users')
-      .select('assigned_to')
+      .select('assigned_to,lead_id,email,contract_data')
       .in('assigned_to', adminEmailsList);
     if (!ec && counts) {
       const map = {};
-      counts.forEach((r) => {
+      counts.filter(row => !isTestRecord(row)).forEach((r) => {
         const k = (r.assigned_to || '').toLowerCase();
         if (!k) return;
         map[k] = (map[k] || 0) + 1;

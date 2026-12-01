@@ -35,6 +35,7 @@ export function buildDefaultDocs(level) {
       type: 'document',
       name: document.name,
       deadline: '',
+      no_deadline: false,
       required: document.required !== false,
       template_file: null,
       template_path: null,
@@ -65,6 +66,7 @@ export function newCareerRequirement(type = 'document') {
     type,
     name: '',
     deadline: '',
+    no_deadline: false,
     required: type === 'document',
     template_file: null,
     template_path: null,
@@ -80,6 +82,7 @@ export function normalizeCareerRequirement(requirement = {}) {
     ...requirement,
     type,
     deadline: requirement.deadline || '',
+    no_deadline: type === 'document' && requirement.no_deadline === true,
     required: type === 'document' ? requirement.required !== false : false,
   };
 }

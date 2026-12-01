@@ -28,6 +28,7 @@ export type FeatureModuleProps = {
   leadStages: Record<string, CrmStage>;
   onMoveLead: (id: string, stage: CrmStage, outcome?: { lostReason?: LostReason; lostReasonDetail?: string }) => void;
   onMoveLeadToFuture: (id: string, academicYear: FutureAcademicYear) => Promise<void>;
+  onReturnLeadToInbox: (id: string, fromFuture: boolean) => Promise<void>;
   onQualifyLead: (id: string, input: { contactRole: LeadContactRole; heat: number; kind: "call" | "message"; durationMinutes: number | null; notes: string }) => Promise<void>;
   leadCategories: Record<string, LeadCategory | "">;
   onCategorizeLead: (id: string, category: LeadCategory | "") => void;

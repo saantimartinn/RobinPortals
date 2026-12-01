@@ -1,3 +1,4 @@
+const { isTestRecord } = require('../../../../packages/auth/release-test.cjs');
 /**
  * GET /api/admin/clients/export
  * Exporta la base operativa de clientes del Portal del Alumno como CSV.
@@ -12,6 +13,7 @@ const PAGE_SIZE = 1000;
 const CLIENT_FIELDS = [
   'id',
   'lead_id',
+  'contract_data',
   'username',
   'email',
   'role',
@@ -111,7 +113,7 @@ async function loadAllClients(sb) {
       .range(from, from + PAGE_SIZE - 1);
     if (error) throw error;
     const page = data || [];
-    rows.push(...page.filter((row) => !isApplicationAdmin(row)));
+    rows.push(...page.filter((row) => !isApplicationAdmin(row) && !isTestRecord(row)));
     if (page.length < PAGE_SIZE) break;
   }
   return rows;

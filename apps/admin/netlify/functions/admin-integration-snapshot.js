@@ -1,3 +1,4 @@
+const { isTestRecord } = require('../../../../packages/auth/release-test.cjs');
 /**
  * GET /api/admin/integration-snapshot
  * Read model compacto para el gestor Robin: clientes y pagos existentes.
@@ -27,14 +28,14 @@ exports.handler = async (event) => {
 
     const { data: clients, error: clientsError } = await sb
       .from('users')
-      .select('id, lead_id, username, email, role, requires_onboarding, dni_completed, profile_completed, contract_signed, nombre, apellidos, tipo, origin, assigned_to, application_phase, application_level, pais, telefono_alumno, intereses, pago_completed, created_at, updated_at')
+      .select('id, lead_id, username, email, role, contract_data, requires_onboarding, dni_completed, profile_completed, contract_signed, nombre, apellidos, tipo, origin, assigned_to, application_phase, application_level, pais, telefono_alumno, intereses, pago_completed, created_at, updated_at')
       .order('created_at', { ascending: false });
     if (clientsError) throw clientsError;
     const { data: testLeads, error: testLeadsError } = await getAdminSupabase()
       .from('crm_leads').select('id,source_payload,is_test').or('is_test.eq.true,source_payload->>simulated.eq.true');
     if (testLeadsError) throw testLeadsError;
     const testLeadIds = new Set((testLeads || []).map((lead) => String(lead.id)));
-    const clientRows = (clients || []).filter((row) => !isApplicationAdmin(row) && !testLeadIds.has(String(row.lead_id || '')));
+    const clientRows = (clients || []).filter((row) => !isApplicationAdmin(row) && !isTestRecord(row) && !testLeadIds.has(String(row.lead_id || '')));
     const clientIds = clientRows.map((row) => row.id);
     let payments = [];
     if (clientIds.length) {
@@ -44,7 +45,7 @@ exports.handler = async (event) => {
         .in('user_id', clientIds)
         .order('created_at', { ascending: false });
       if (error) throw error;
-      payments = (data || []).map((payment) => ({ ...payment, status: effectivePaymentStatus(payment) }));
+      payments = (data || []).filter(payment => !isTestRecord(payment)).map((payment) => ({ ...payment, status: effectivePaymentStatus(payment) }));
     }
     return json({
       admin: { id: admin.id, email: normalizeEmail(admin), username: admin.username, nombre: admin.nombre, apellidos: admin.apellidos },

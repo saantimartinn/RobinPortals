@@ -1,7 +1,7 @@
 const { canManageClient } = require('../../lib/client-access');
 /**
  * POST /api/admin/documents/add
- * Body: { user_id, name, required, template_path?, template_filename?, template_mime?, template_size? }
+ * Body: { user_id, name, required, deadline?, no_deadline?, template_path?, template_filename?, template_mime?, template_size? }
  * Crea una solicitud de documento custom para el alumno, opcionalmente con plantilla.
  */
 const { getSupabase } = require('../../lib/supabase');
@@ -9,6 +9,7 @@ const storage = require('../../lib/storage');
 const { readSessionFromEvent } = require('../../lib/auth');
 const { isApplicationAdmin } = require('../../lib/authorization');
 const { json, methodNotAllowed, parseJsonBody, serverError, verifyOrigin } = require('../../lib/http');
+const { normalizeDeadline } = require('../../lib/career-requirements');
 
 exports.handler = async (event) => {
   if (event.httpMethod !== 'POST') return methodNotAllowed(['POST']);
@@ -18,7 +19,12 @@ exports.handler = async (event) => {
   const body = parseJsonBody(event);
   if (!body) return json({ error: 'invalid_json' }, { statusCode: 400 });
   const { user_id, name, required = true, template_path, template_filename, template_mime, template_size } = body;
-  if (!user_id || !name) return json({ error: 'missing_fields' }, { statusCode: 400 });
+  if (!user_id || !String(name || '').trim()) return json({ error: 'missing_fields' }, { statusCode: 400 });
+  const noDeadline = body.no_deadline === true;
+  const deadline = noDeadline ? null : normalizeDeadline(body.deadline);
+  if ((body.no_deadline !== undefined && typeof body.no_deadline !== 'boolean') || (!deadline && !noDeadline)) {
+    return json({ error: 'invalid_deadline' }, { statusCode: 400 });
+  }
 
   try {
     const sb = getSupabase();
@@ -55,6 +61,7 @@ exports.handler = async (event) => {
     const { data, error } = await sb.from('documents').insert({
       user_id: target.id, name: String(name).trim(), required: !!required,
       status: 'required', source: 'admin_custom',
+      deadline, no_deadline: noDeadline,
       template_path,
       template_filename: template_filename || null,
       template_mime: template_mime || null,

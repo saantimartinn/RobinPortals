@@ -38,7 +38,7 @@ const CHECKS = [
   { id: 'code_suite', group: 'Código', title: 'Pruebas automatizadas', description: 'En local ejecuta la suite; en producción verifica que el despliegue publicó una suite aprobada para ese commit.', runnable: true },
   { id: 'frontend_build', group: 'Código', title: 'Compilación de portales', description: 'En local compila las cuatro interfaces; en producción verifica el build aprobado y los archivos publicados.', runnable: true },
   { id: 'login_admin', group: 'Acceso y sesión', title: 'Sesión de admin', description: 'Valida la sesión actual contra la cuenta administrativa.', runnable: true },
-  { id: 'login_credentials', group: 'Acceso y sesión', title: 'Login con credenciales', description: 'Crea una cuenta TEST en Alumno, inicia sesión y la elimina.', runnable: true },
+  { id: 'login_credentials', group: 'Acceso y sesión', title: 'Login con credenciales', description: 'Crea una cuenta TEST en Alumno, inicia sesión y conserva la cuenta oculta en el portal.', runnable: true },
   { id: 'onboarding_portal', group: 'Alta y onboarding', title: 'Preparación · Alumno', description: 'Comprueba los campos y el plan de cuotas del onboarding.', runnable: true },
   { id: 'onboarding_jr', group: 'Alta y onboarding', title: 'Preparación · Robin Jr', description: 'Comprueba los campos y el plan de cuotas del onboarding.', runnable: true },
   { id: 'dni_portal', group: 'Análisis del DNI', title: 'OCR · Alumno', description: 'Envía un DNI ficticio al OCR real del Portal del Alumno.', runnable: true },
@@ -302,65 +302,40 @@ async function checkLeadIngest() {
   await checkSchemaSet(DOMAIN_SCHEMAS.lead_ingest);
   const marker = randomUUID();
   const email = `test-${marker}@release-test.invalid`;
-  const db = appDb('admin', 'crm_future_leads').client;
-  try {
-    const result = await runInApp('admin', () => ingestCrmLead({
-      source: 'release_test', externalId: marker, name: 'TEST Robin Lead', email,
-      course: '1º de Bachillerato', payload: { release_test: true },
-    }));
-    if (result.result !== 'routed_future' || !result.futureLead?.id || result.futureLead.academic_year !== '2028-29') {
-      throw new Error('El lead TEST no llegó a próximos cursos');
-    }
-    return 'Lead ficticio de 1º Bachillerato recibido y clasificado en 2028-29; limpieza completada.';
-  } finally {
-    const { data, error } = await db.from('crm_future_leads').select('id').eq('email', email).eq('source', 'release_test');
-    if (error) throw new Error(`No se pudo localizar el lead TEST para borrarlo: ${error.code || 'unknown'}`);
-    if (data?.length) {
-      const removed = await db.from('crm_future_leads').delete().in('id', data.map((row) => row.id)).select('id');
-      if (removed.error || removed.data?.length !== data.length) throw new Error('No se pudo eliminar el lead TEST de próximos cursos');
-    }
+  const result = await runInApp('admin', () => ingestCrmLead({
+    source: 'release_test', externalId: marker, name: 'TEST Robin Lead', email,
+    course: '1º de Bachillerato', payload: { release_test: true },
+  }));
+  if (result.result !== 'routed_future' || !result.futureLead?.id || result.futureLead.academic_year !== '2028-29') {
+    throw new Error('El lead TEST no llegó a próximos cursos');
   }
+  return 'Lead ficticio de 1º Bachillerato recibido y clasificado en 2028-29; datos TEST conservados y ocultos en el portal.';
 }
 
 async function checkCrmManagement(admin) {
   const marker = randomUUID();
   const email = `test-${marker}@release-test.invalid`;
-  const crm = appDb('admin', 'crm_leads').client;
   const cookie = `${COOKIE_NAME}=${signSession(admin)}`;
-  try {
-    const created = await ingestCrmLead({
-      source: 'release_test', externalId: marker, name: 'TEST Robin CRM', email,
-      course: '2º de Bachillerato', payload: { release_test: true },
-    });
-    if (created.result !== 'created' || !created.lead?.id) throw new Error('El lead TEST no entró en el CRM');
-    const leadId = created.lead.id;
-    const post = await crmLeadCallsHandler({
-      httpMethod: 'POST', headers: { cookie },
-      body: JSON.stringify({ leadId, kind: 'message', notes: 'Mensaje TEST de validación' }),
-    });
-    const posted = JSON.parse(post.body || '{}');
-    if (post.statusCode !== 201 || posted.call?.leadId !== leadId || posted.call?.kind !== 'message' || posted.call?.durationMinutes !== null) {
-      throw new Error(`No se pudo registrar el mensaje TEST en el CRM (HTTP ${post.statusCode})`);
-    }
-    const get = await crmLeadCallsHandler({ httpMethod: 'GET', headers: { cookie }, queryStringParameters: { leadId } });
-    const listed = JSON.parse(get.body || '{}');
-    if (get.statusCode !== 200 || !listed.calls?.some((call) => call.id === posted.call.id && call.notes === 'Mensaje TEST de validación')) {
-      throw new Error('El historial del CRM no devolvió el mensaje TEST');
-    }
-    return 'Lead TEST creado, mensaje registrado y leído por las funciones reales del CRM; limpieza completada.';
-  } finally {
-    const { data: leads, error } = await crm.from('crm_leads').select('id')
-      .eq('email', email).contains('source_payload', { source: 'release_test', external_id: marker });
-    if (error) throw new Error(`No se pudo localizar el lead TEST para borrarlo: ${error.code || 'unknown'}`);
-    for (const lead of leads || []) {
-      for (const table of ['crm_lead_calls', 'crm_lead_events']) {
-        const removed = await crm.from(table).delete().eq('lead_id', lead.id);
-        if (removed.error) throw new Error(`No se pudieron eliminar los registros TEST de ${table}`);
-      }
-      const removed = await crm.from('crm_leads').delete().eq('id', lead.id).eq('email', email).select('id');
-      if (removed.error || removed.data?.length !== 1) throw new Error('No se pudo eliminar el lead TEST del CRM');
-    }
+  const created = await ingestCrmLead({
+    source: 'release_test', externalId: marker, name: 'TEST Robin CRM', email,
+    course: '2º de Bachillerato', payload: { release_test: true },
+  });
+  if (created.result !== 'created' || !created.lead?.id) throw new Error('El lead TEST no entró en el CRM');
+  const leadId = created.lead.id;
+  const post = await crmLeadCallsHandler({
+    httpMethod: 'POST', headers: { cookie },
+    body: JSON.stringify({ leadId, kind: 'message', notes: 'Mensaje TEST de validación' }),
+  });
+  const posted = JSON.parse(post.body || '{}');
+  if (post.statusCode !== 201 || posted.call?.leadId !== leadId || posted.call?.kind !== 'message' || posted.call?.durationMinutes !== null) {
+    throw new Error(`No se pudo registrar el mensaje TEST en el CRM (HTTP ${post.statusCode})`);
   }
+  const get = await crmLeadCallsHandler({ httpMethod: 'GET', headers: { cookie }, queryStringParameters: { leadId } });
+  const listed = JSON.parse(get.body || '{}');
+  if (get.statusCode !== 200 || !listed.calls?.some((call) => call.id === posted.call.id && call.notes === 'Mensaje TEST de validación')) {
+    throw new Error('El historial del CRM no devolvió el mensaje TEST');
+  }
+  return 'Lead TEST creado, mensaje registrado y leído por las funciones reales del CRM; datos TEST conservados y ocultos en el portal.';
 }
 
 async function checkLostFuture(admin) {
@@ -369,47 +344,32 @@ async function checkLostFuture(admin) {
   const crm = appDb('admin', 'crm_leads').client;
   const cookie = `${COOKIE_NAME}=${signSession(admin)}`;
   let leadId = null;
-  try {
-    const created = await ingestCrmLead({
-      source: 'release_test', externalId: marker, name: 'TEST Robin Lost', email,
-      course: '2º de Bachillerato', payload: { release_test: true },
-    });
-    if (created.result !== 'created' || !created.lead?.id) throw new Error('El lead TEST no entró en el CRM');
-    leadId = created.lead.id;
-    const lostAt = new Date().toISOString();
-    const patch = await crmLeadsHandler({
-      httpMethod: 'PATCH', headers: { cookie },
-      body: JSON.stringify({ id: leadId, patch: { crm_stage: 'Lost', lost_at: lostAt, lost_reason: 'other', lost_reason_detail: 'Validación TEST' } }),
-    });
-    const patched = JSON.parse(patch.body || '{}');
-    if (patch.statusCode !== 200 || patched.lead?.crm_stage !== 'Lost' || patched.lead?.source_payload?.lost_reason !== 'other') {
-      throw new Error(`El CRM no guardó la fase Lost y su motivo (HTTP ${patch.statusCode})`);
-    }
-    const moved = await crmFutureLeadsHandler({
-      httpMethod: 'POST', headers: { cookie },
-      body: JSON.stringify({ leadId, academicYear: '2028-29' }),
-    });
-    const move = JSON.parse(moved.body || '{}');
-    if (moved.statusCode !== 200 || !move.futureLeadId) throw new Error(`El CRM no trasladó el lead TEST a próximos cursos (HTTP ${moved.statusCode})`);
-    const { data: future, error } = await crm.from('crm_future_leads')
-      .select('id,academic_year,original_lead_id,lead_snapshot').eq('id', move.futureLeadId).single();
-    if (error || future?.original_lead_id !== leadId || future.academic_year !== '2028-29'
-      || future.lead_snapshot?.crm_stage !== 'Lost') throw new Error('El archivo futuro no conserva la fase Lost del lead TEST');
-    return 'Lead TEST marcado como Lost, motivo guardado y traslado a 2028-29 comprobado; limpieza completada.';
-  } finally {
-    if (leadId) {
-      const future = await crm.from('crm_future_leads').delete().eq('original_lead_id', leadId)
-        .eq('email', email).select('id');
-      if (future.error) throw new Error('No se pudo borrar el lead TEST de próximos cursos');
-    }
-    const { data: active, error } = await crm.from('crm_leads').select('id')
-      .eq('email', email).contains('source_payload', { source: 'release_test', external_id: marker });
-    if (error) throw new Error('No se pudo localizar el lead TEST activo para limpiarlo');
-    for (const lead of active || []) {
-      const removed = await crm.from('crm_leads').delete().eq('id', lead.id).eq('email', email).select('id');
-      if (removed.error || removed.data?.length !== 1) throw new Error('No se pudo borrar el lead TEST activo');
-    }
+  const created = await ingestCrmLead({
+    source: 'release_test', externalId: marker, name: 'TEST Robin Lost', email,
+    course: '2º de Bachillerato', payload: { release_test: true },
+  });
+  if (created.result !== 'created' || !created.lead?.id) throw new Error('El lead TEST no entró en el CRM');
+  leadId = created.lead.id;
+  const lostAt = new Date().toISOString();
+  const patch = await crmLeadsHandler({
+    httpMethod: 'PATCH', headers: { cookie },
+    body: JSON.stringify({ id: leadId, patch: { crm_stage: 'Lost', lost_at: lostAt, lost_reason: 'other', lost_reason_detail: 'Validación TEST' } }),
+  });
+  const patched = JSON.parse(patch.body || '{}');
+  if (patch.statusCode !== 200 || patched.lead?.crm_stage !== 'Lost' || patched.lead?.source_payload?.lost_reason !== 'other') {
+    throw new Error(`El CRM no guardó la fase Lost y su motivo (HTTP ${patch.statusCode})`);
   }
+  const moved = await crmFutureLeadsHandler({
+    httpMethod: 'POST', headers: { cookie },
+    body: JSON.stringify({ leadId, academicYear: '2028-29' }),
+  });
+  const move = JSON.parse(moved.body || '{}');
+  if (moved.statusCode !== 200 || !move.futureLeadId) throw new Error(`El CRM no trasladó el lead TEST a próximos cursos (HTTP ${moved.statusCode})`);
+  const { data: future, error } = await crm.from('crm_future_leads')
+    .select('id,academic_year,original_lead_id,lead_snapshot').eq('id', move.futureLeadId).single();
+  if (error || future?.original_lead_id !== leadId || future.academic_year !== '2028-29'
+    || future.lead_snapshot?.crm_stage !== 'Lost') throw new Error('El archivo futuro no conserva la fase Lost del lead TEST');
+  return 'Lead TEST marcado como Lost, motivo guardado y traslado a 2028-29 comprobado; datos TEST conservados y ocultos en el portal.';
 }
 
 async function checkDashboardReports(admin) {
@@ -432,24 +392,19 @@ async function checkAiHistory(admin) {
     const assigned = await sb.from('users').update({ assigned_to: admin.email }).eq('id', created.id);
     if (assigned.error) throw assigned.error;
     const content = `Mensaje TEST ${randomUUID()}`;
-    try {
-      const inserted = await sb.from('ai_chat_messages').insert({ user_id: created.id, role: 'user', content }).select('id').single();
-      if (inserted.error) throw inserted.error;
-      const token = portalAuth.signSession(admin);
-      const response = await adminChatHandler({
-        httpMethod: 'GET', headers: { cookie: `${portalAuth.COOKIE_NAME}=${token}` },
-        queryStringParameters: { user_id: created.id },
-      });
-      const result = JSON.parse(response.body || '{}');
-      if (response.statusCode !== 200 || result.client?.id !== created.id
-        || !Array.isArray(result.messages) || !result.messages.some((message) => message.content === content)) {
-        throw new Error(`El panel no recuperó el historial IA de la cuenta TEST (HTTP ${response.statusCode})`);
-      }
-      return 'Mensaje TEST guardado y recuperado desde la función real del historial IA; cuenta eliminada.';
-    } finally {
-      const removed = await sb.from('ai_chat_messages').delete().eq('user_id', created.id);
-      if (removed.error) throw new Error('No se pudo eliminar el mensaje TEST del historial IA');
+    const inserted = await sb.from('ai_chat_messages').insert({ user_id: created.id, role: 'user', content }).select('id').single();
+    if (inserted.error) throw inserted.error;
+    const token = portalAuth.signSession(admin);
+    const response = await adminChatHandler({
+      httpMethod: 'GET', headers: { cookie: `${portalAuth.COOKIE_NAME}=${token}` },
+      queryStringParameters: { user_id: created.id },
+    });
+    const result = JSON.parse(response.body || '{}');
+    if (response.statusCode !== 200 || result.client?.id !== created.id
+      || !Array.isArray(result.messages) || !result.messages.some((message) => message.content === content)) {
+      throw new Error(`El panel no recuperó el historial IA de la cuenta TEST (HTTP ${response.statusCode})`);
     }
+    return 'Mensaje TEST guardado y recuperado desde la función real del historial IA; cuenta e historial conservados y ocultos en el portal.';
   });
 }
 
@@ -468,7 +423,7 @@ async function checkCallBooking(admin) {
       || !result.days.every((day) => Array.isArray(day.slots))) {
       throw new Error(`No se pudo consultar la disponibilidad real de Calendar (HTTP ${response.statusCode})`);
     }
-    return 'Cuenta TEST asignada a un asesor; Calendar respondió y devolvió dos días de disponibilidad; cuenta eliminada.';
+    return 'Cuenta TEST asignada a un asesor; Calendar respondió y devolvió dos días de disponibilidad; cuenta conservada y oculta en el portal.';
   });
 }
 

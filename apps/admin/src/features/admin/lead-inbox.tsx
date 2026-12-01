@@ -1,6 +1,6 @@
 // Admin feature module for lead inbox; the feature registry connects it to the authenticated shell.
 import { useEffect, useMemo, useState } from "react";
-import { Download, Filter, Plus, Search, UserCheck, X } from "lucide-react";
+import { Download, Filter, Plus, Search, Undo2, UserCheck, X } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import type { Contact, LostReason } from "@/types/domain";
@@ -10,7 +10,7 @@ import { lostReasonLabel, lostReasonOptions, Title, ContactDrawer } from './feat
 import { type InboxView, type LostLeadSection, type EventLeadSection, type ReservationLeadSection, LeadGroupRow, emptyLeadGroupRow, leadEntryTimestamp, leadDaysWithoutContact, formatLeadEntry, inboxCampaignLabel, matchesInboxView, leadInboxSection } from "./lead-shared";
 import { leadCourseGroup, leadCourseGroups } from "./lead-course-group.mjs";
 
-export function LeadInbox({ currentUser, admins, contacts, leadOwners, leadStages, leadLostDates, onAssignLead, onMoveLead, onDeleteLead, onAddLead, onAddLeads, onSetLeadHeat, onSetLeadContactRole, onSetLeadCourse, notify }: FeatureModuleProps) {
+export function LeadInbox({ currentUser, admins, contacts, leadOwners, leadStages, leadLostDates, onAssignLead, onMoveLead, onReturnLeadToInbox, onDeleteLead, onAddLead, onAddLeads, onSetLeadHeat, onSetLeadContactRole, onSetLeadCourse, notify }: FeatureModuleProps) {
   const [query, setQuery] = useState("");
   const [selected, setSelected] = useState<Contact | null>(null);
   const [filtersOpen, setFiltersOpen] = useState(false);
@@ -48,10 +48,14 @@ export function LeadInbox({ currentUser, admins, contacts, leadOwners, leadStage
   const [pendingLost, setPendingLost] = useState<Contact | null>(null);
   const [lostReason, setLostReason] = useState<LostReason | "">("");
   const [lostReasonDetail, setLostReasonDetail] = useState("");
+  const [pendingReturn, setPendingReturn] = useState<{ contact: Contact; fromFuture: boolean } | null>(null);
+  const [returningLead, setReturningLead] = useState(false);
+  const [returnError, setReturnError] = useState("");
   const isLost = view === "lost";
   const isEvents = view === "eventos";
   const isFuture = isLost && lostSection === "future";
   const canAssign = !isLost || lostSection === "overdue";
+  const tableColumns = isFuture ? 11 : isLost ? 12 : view === "reservas" ? 11 : 10;
   const futureById = useMemo(() => new Map(futureLeads.map((lead) => [lead.id, lead])), [futureLeads]);
   useEffect(() => {
     const timer = window.setInterval(() => setNow(Date.now()), 60_000);
@@ -136,6 +140,18 @@ export function LeadInbox({ currentUser, admins, contacts, leadOwners, leadStage
     notify(`${pendingLost.name} enviado a Lost definitivos`);
     setPendingLost(null);
   }
+  async function confirmReturn(event: React.FormEvent) {
+    event.preventDefault();
+    if (!pendingReturn || returningLead) return;
+    setReturningLead(true);setReturnError("");
+    try {
+      await onReturnLeadToInbox(pendingReturn.contact.id, pendingReturn.fromFuture);
+      if (pendingReturn.fromFuture) setFutureLeads((leads) => leads.filter((lead) => lead.id !== pendingReturn.contact.id));
+      notify(`${pendingReturn.contact.name} devuelto a la bandeja de leads`);
+      setPendingReturn(null);
+    } catch (error) { setReturnError(error instanceof Error ? error.message : "No se pudo devolver el lead a la bandeja"); }
+    finally { setReturningLead(false); }
+  }
   async function saveLeadGroup(event: React.FormEvent) {
     event.preventDefault();
     const populated = groupRows.filter((row) => Object.entries(row).some(([key, value]) => key !== "heat" && key !== "taskStatus" && String(value).trim()));
@@ -202,9 +218,9 @@ export function LeadInbox({ currentUser, admins, contacts, leadOwners, leadStage
       <section className="panel inbox-panel" aria-busy={isFuture && futureLoading}>
         <div className="data-table">
           <table>
-            <thead><tr><th>Lead</th><th>Entrada</th>{view === "reservas" && <th>Cita (hora de Madrid)</th>}<th>Origen</th><th>Campaña</th><th>Curso</th><th>País</th><th>Interés</th><th>{canAssign ? "Asignar a" : "Responsable"}</th>{isFuture ? <><th>Curso académico</th><th>Fecha de archivo</th></> : <><th>Días sin contactar</th><th>{canAssign ? "Marcar como Lost" : "Motivo Lost"}</th>{isLost && <th>{lostSection === "overdue" ? "Desde" : "Fecha Lost"}</th>}</>}</tr></thead>
+            <thead><tr><th>Lead</th><th>Entrada</th>{view === "reservas" && <th>Cita (hora de Madrid)</th>}<th>Origen</th><th>Campaña</th><th>Curso</th><th>País</th><th>Interés</th><th>{canAssign ? "Asignar a" : "Responsable"}</th>{isFuture ? <><th>Curso académico</th><th>Fecha de archivo</th></> : <><th>Días sin contactar</th><th>{canAssign ? "Marcar como Lost" : "Motivo Lost"}</th>{isLost && <th>{lostSection === "overdue" ? "Desde" : "Fecha Lost"}</th>}</>}{isLost && <th className="inbox-return-cell">Recuperar lead</th>}</tr></thead>
             <tbody>
-              {isFuture && (futureLoading || futureError) ? <tr><td colSpan={10} className="empty-copy">{futureLoading ? "Cargando leads de próximos cursos…" : "No se ha podido cargar esta sección."}</td></tr> : list.length === 0 && <tr><td colSpan={view === "reservas" || isLost && !isFuture ? 11 : 10} className="empty-copy">{query || activeFilters ? "No hay leads que coincidan con la búsqueda y los filtros." : isLost ? lostSection === "future" ? "No hay leads guardados para próximos cursos." : lostSection === "definitive" ? "No hay lost definitivos." : "No hay leads con más de 30 días en la bandeja." : view === "reservas" ? reservationSection === "retargeting" ? "No hay reservas de retargeting pendientes de asignación." : "No hay leads del formulario «Reserva de consulta» pendientes." : "No hay leads pendientes en esta sección."}</td></tr>}
+              {isFuture && (futureLoading || futureError) ? <tr><td colSpan={tableColumns} className="empty-copy">{futureLoading ? "Cargando leads de próximos cursos…" : "No se ha podido cargar esta sección."}</td></tr> : list.length === 0 && <tr><td colSpan={tableColumns} className="empty-copy">{query || activeFilters ? "No hay leads que coincidan con la búsqueda y los filtros." : isLost ? lostSection === "future" ? "No hay leads guardados para próximos cursos." : lostSection === "definitive" ? "No hay lost definitivos." : "No hay leads con más de 30 días en la bandeja." : view === "reservas" ? reservationSection === "retargeting" ? "No hay reservas de retargeting pendientes de asignación." : "No hay leads del formulario «Reserva de consulta» pendientes." : "No hay leads pendientes en esta sección."}</td></tr>}
               {!(isFuture && (futureLoading || futureError)) && list.map((contact) => (
                 <tr key={contact.id} className={isFuture ? "archived-lead" : canAssign ? "unassigned-lead" : ""} onClick={isFuture ? undefined : () => setSelected(contact)}>
                   <td>{isFuture ? <><b>{contact.name}</b><small>{contact.email}</small><small>{contact.phone}</small></> : <button type="button" className="lead-name-button" onClick={() => setSelected(contact)}>{contact.formName === "colegios" && <small className="school-lead-label">Colegios</small>}<b className={contact.formName === "colegios" ? "school-lead-name" : ""}>{contact.name}</b><small>{contact.email}</small></button>}</td>
@@ -236,6 +252,7 @@ export function LeadInbox({ currentUser, admins, contacts, leadOwners, leadStage
                     <td>{canAssign ? <button type="button" className="inbox-lost-action" aria-label={`Marcar como Lost: ${contact.name}`} onClick={(event) => { event.stopPropagation(); openLost(contact); }}>LOST</button> : <>{lostReasonLabel(contact.lostReason)}{contact.lostReasonDetail && <small>{contact.lostReasonDetail}</small>}</>}</td>
                     {isLost && <td>{formatLeadEntry(lostSection === "overdue" && leadEntryTimestamp(contact.createdAt) > 0 ? new Date(leadEntryTimestamp(contact.createdAt) + 30 * 86400000).toISOString() : leadLostDates[contact.id] || contact.lostAt)}</td>}
                   </>}
+                  {isLost && <td className="inbox-return-cell"><Button type="button" variant="outline" className="inbox-return-action" aria-label={`Devolver a bandeja: ${contact.name}`} onClick={(event) => { event.stopPropagation(); setReturnError(""); setPendingReturn({ contact, fromFuture: isFuture }); }}><Undo2 />Devolver a bandeja</Button></td>}
                 </tr>
               ))}
             </tbody>
@@ -243,6 +260,16 @@ export function LeadInbox({ currentUser, admins, contacts, leadOwners, leadStage
         </div>
       </section>
       {canAssign && <p className="assignment-note"><UserCheck /> Al asignar un lead, aparecerá inmediatamente en el CRM personal del usuario seleccionado.</p>}
+      {pendingReturn && <div className="drawer-wrap outcome-dialog-wrap" onMouseDown={(event) => { if (event.target === event.currentTarget && !returningLead) setPendingReturn(null); }}>
+        <form className="manual-lead-card crm-outcome-card" role="dialog" aria-modal="true" aria-labelledby="inbox-return-title" onSubmit={confirmReturn}>
+          <button className="drawer-close" type="button" aria-label="Cerrar" disabled={returningLead} onClick={() => setPendingReturn(null)}>×</button>
+          <h2 id="inbox-return-title">Devolver a la bandeja</h2>
+          <p><strong>{pendingReturn.contact.name}</strong> volverá sin asignar a la pestaña correspondiente de la bandeja. Se conservan su fecha de entrada, campaña, datos e historial.</p>
+          <dl className="inbox-return-details"><div><dt>Entrada original</dt><dd>{formatLeadEntry(pendingReturn.contact.createdAt)}</dd></div><div><dt>Campaña original</dt><dd>{inboxCampaignLabel(pendingReturn.contact)}</dd></div></dl>
+          {returnError && <p className="team-note-error" role="alert">{returnError}</p>}
+          <div className="manual-lead-actions"><Button type="button" variant="outline" disabled={returningLead} onClick={() => setPendingReturn(null)}>Cancelar</Button><Button type="submit" disabled={returningLead}>{returningLead ? "Devolviendo…" : "Devolver a bandeja"}</Button></div>
+        </form>
+      </div>}
       {pendingLost && (
         <div className="drawer-wrap outcome-dialog-wrap" onMouseDown={(event) => { if (event.target === event.currentTarget) setPendingLost(null); }}>
           <form className="manual-lead-card crm-outcome-card" role="dialog" aria-modal="true" aria-labelledby="inbox-lost-title" onSubmit={confirmLost}>

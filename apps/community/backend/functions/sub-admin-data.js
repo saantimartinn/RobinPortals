@@ -13,6 +13,7 @@ const { json, methodNotAllowed, serverError } = require('../lib/http');
 const { readApplicationIdentity, canUseRobinPlan } = require('../lib/application-permissions');
 const { signedMentorPhotoPaths } = require('../lib/subscriber-avatars');
 const { hasClientManagement, sharedGrants } = require('../../../../packages/admin-collaboration/access.cjs');
+const { isTestRecord } = require('../../../../packages/auth/release-test.cjs');
 
 exports.handler = async (event) => {
   if (event.httpMethod !== 'GET') return methodNotAllowed(['GET']);
@@ -40,7 +41,8 @@ exports.handler = async (event) => {
     for (const r of [uRes, eRes, pRes, rRes, rsvpRes]) { if (r.error) throw r.error; }
     const discount_codes = dcRes.error ? [] : (dcRes.data || []);
 
-    const users = (uRes.data || []).filter((u) => u.role !== 'subscriber_admin'); // los admin no aparecen como usuarios
+    const hiddenIds = new Set((uRes.data || []).filter(isTestRecord).map(user => user.id));
+    const users = (uRes.data || []).filter((u) => u.role !== 'subscriber_admin' && !isTestRecord(u));
     const userIds = users.map((u) => u.id);
     let notesByUser = new Map();
     if (userIds.length) {
@@ -48,8 +50,8 @@ exports.handler = async (event) => {
       if (notesError && !['42P01', 'PGRST205'].includes(notesError.code)) throw notesError;
       notesByUser = new Map((noteRows || []).map((row) => [row.user_id, row.notes]));
     }
-    const requests = rRes.data || [];
-    const rsvps = rsvpRes.data || [];
+    const requests = (rRes.data || []).filter(row => !hiddenIds.has(row.user_id));
+    const rsvps = (rsvpRes.data || []).filter(row => !hiddenIds.has(row.user_id));
 
     // Agregados por usuario
     const reqByUser = {};
@@ -95,7 +97,7 @@ exports.handler = async (event) => {
         recs = rr || [];
       }
       notificationsOut = (notifs || []).map((n) => {
-        const rs = recs.filter((r) => r.notification_id === n.id);
+        const rs = recs.filter((r) => r.notification_id === n.id && !hiddenIds.has(r.user_id));
         const total = rs.length;
         const seen = rs.filter((r) => r.status === 'seen' || r.status === 'accepted').length;
         return { ...n, total, seen };
@@ -109,7 +111,7 @@ exports.handler = async (event) => {
       challengesOut = chs || [];
       const { data: subms } = await sb.from('challenge_submissions').select('*').order('created_at', { ascending: false }).limit(500);
       const chTitle = {}; challengesOut.forEach((c) => { chTitle[c.id] = c.title; });
-      submissionsOut = (subms || []).map((sm) => ({ ...sm, challenge_title: chTitle[sm.challenge_id] || '—', user_name: nameById[sm.user_id] || null }));
+      submissionsOut = (subms || []).filter(row => !hiddenIds.has(row.user_id)).map((sm) => ({ ...sm, challenge_title: chTitle[sm.challenge_id] || '—', user_name: nameById[sm.user_id] || null }));
     } catch (_) { challengesOut = []; submissionsOut = []; }
 
     const eventsOut = (eRes.data || []).map((row) => ({ ...row, meta: { ...(row.meta || {}) } }));

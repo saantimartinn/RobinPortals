@@ -51,6 +51,30 @@ test('solo archiva al superar 30 días completos desde la entrada', async () => 
   }
 });
 
+test('devolver un lead antiguo renueva su permanencia en bandeja sin cambiar su entrada ni campaña', async () => {
+  const { leadInboxSection } = await shared;
+  const original = Object.freeze({ ...pending, id: 'original', createdAt: new Date(now - 90 * day).toISOString(), campaign: 'PORTUGAL II' });
+  assert.equal(leadInboxSection(original, undefined, undefined, now), 'overdue');
+  const returned = Object.freeze({ ...original, inboxReturnedAt: new Date(now).toISOString() });
+  assert.equal(leadInboxSection(returned, undefined, undefined, now), 'active');
+  assert.equal(leadInboxSection(returned, undefined, undefined, now + 30 * day), 'active');
+  assert.equal(leadInboxSection(returned, undefined, undefined, now + 30 * day + 1), 'overdue');
+  assert.equal(returned.id, original.id);
+  assert.equal(returned.createdAt, original.createdAt);
+  assert.equal(returned.campaign, original.campaign);
+  assert.equal(leadInboxSection(returned, 'Lost', '', now), 'definitive');
+  assert.equal(leadInboxSection(returned, 'Por contactar', 'Manuel', now), null);
+  assert.equal(leadInboxSection({ ...original, inboxReturnedAt: 'invalid' }, undefined, undefined, now), 'overdue');
+});
+
+test('usa la devolución o reserva más reciente para la antigüedad y conserva el origen de la reserva', async () => {
+  const { leadInboxSection, matchesInboxView } = await shared;
+  const lead = { ...pending, createdAt: new Date(now - 90 * day).toISOString(), retargetingReservationAt: new Date(now - 40 * day).toISOString(), inboxReturnedAt: new Date(now - day).toISOString() };
+  assert.equal(leadInboxSection(lead, undefined, undefined, now), 'active');
+  assert.equal(matchesInboxView(lead, 'reservas', undefined, 'retargeting'), true);
+  assert.equal(leadInboxSection({ ...lead, inboxReturnedAt: new Date(now - 50 * day).toISOString(), retargetingReservationAt: new Date(now - day).toISOString() }, undefined, undefined, now), 'active');
+});
+
 test('la antigüedad no archiva leads asignados ni fases del CRM personal', async () => {
   const { leadInboxSection } = await shared;
   const lead = { ...pending, createdAt: new Date(now - 90 * day).toISOString() };

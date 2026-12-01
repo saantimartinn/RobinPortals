@@ -1,3 +1,4 @@
+const { isTestRecord } = require('../../../../packages/auth/release-test.cjs');
 const { scopeClients } = require('../../lib/client-access');
 /**
  * GET /api/admin/clients
@@ -40,7 +41,7 @@ exports.handler = async (event) => {
     const { query: clientQuery } = await scopeClients(sb
       .from('users')
       .select(
-        'id, display_id, lead_id, username, email, role, requires_onboarding, dni_completed, profile_completed, nombre, apellidos, dni_numero, direccion, fecha_nacimiento, questionnaire, intereses, lived_abroad, lived_abroad_country, lived_abroad_other, lived_abroad_set, tipo, origin, application_level, has_eu_id, assigned_to, application_phase, created_at, updated_at'
+        'id, display_id, lead_id, username, email, role, contract_data, requires_onboarding, dni_completed, profile_completed, nombre, apellidos, dni_numero, direccion, fecha_nacimiento, questionnaire, intereses, lived_abroad, lived_abroad_country, lived_abroad_other, lived_abroad_set, tipo, origin, application_level, has_eu_id, assigned_to, application_phase, created_at, updated_at'
       )
       , admin);
     const { data: clients, error: e2 } = await clientQuery.order('created_at', { ascending: false });
@@ -50,7 +51,7 @@ exports.handler = async (event) => {
     const { data: testLeads, error: testLeadsError } = await getAdminSupabase().from('crm_leads').select('id,source_payload,is_test').or('is_test.eq.true,source_payload->>simulated.eq.true');
     if (testLeadsError) throw testLeadsError;
     const testLeadIds = new Set((testLeads || []).map((lead) => String(lead.id)));
-    const visibleClients = (clients || []).filter((client) => !hasApplicationAdminRole(client) && !testLeadIds.has(String(client.lead_id || '')));
+    const visibleClients = (clients || []).filter((client) => !hasApplicationAdminRole(client) && !isTestRecord(client) && !testLeadIds.has(String(client.lead_id || '')));
     const list = await attachStudentPhones(sb, visibleClients);
 
     return json({

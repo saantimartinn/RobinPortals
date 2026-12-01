@@ -49,6 +49,19 @@ test('audience pages through all clients and counts only registered devices', as
   assert.deepEqual(await preview(db, { mode: 'installed' }, 'users', user => user.role === 'client'), { recipients: 1, devices: 2 });
 });
 
+test('las cuentas de prueba no aparecen en audiencias, recuentos ni selecciones de destinatarios', async () => {
+  const real='00000000-0000-0000-0000-000000000001',fixture='00000000-0000-0000-0000-000000000002',simulated='00000000-0000-0000-0000-000000000003';
+  const users=[{id:real,role:'client',nombre:'TEST Robin',email:'real@example.com'},
+    {id:fixture,role:'client',lead_id:'ROBIN_RELEASE_TEST_fixture',email:'test-fixture@release-test.invalid'},
+    {id:simulated,role:'client',contract_data:{simulated:true}}];
+  const db=database({users,mobile_push_devices:users.map(user=>({user_id:user.id,token:user.id,enabled:true}))});
+  const isClient=user=>user.role==='client';
+  assert.deepEqual(await resolveIds(db,{mode:'all'},'users',isClient),[real]);
+  assert.deepEqual(await preview(db,{mode:'installed'},'users',isClient),{recipients:1,devices:1});
+  await assert.rejects(resolveIds(db,{mode:'selected',user_ids:[fixture]},'users',isClient),/invalid_recipients/);
+  assert.equal(users.length,3);
+});
+
 test('delivery is claimed once and invalid APNs tokens are disabled', async () => {
   const id = '00000000-0000-0000-0000-000000000001';
   const token = 'a'.repeat(64);
