@@ -10,6 +10,8 @@ const { readSessionFromEvent } = require('../../lib/auth');
 const { isApplicationAdmin } = require('../../lib/authorization');
 const { json, methodNotAllowed, parseJsonBody, serverError, verifyOrigin } = require('../../lib/http');
 const { normalizeDeadline } = require('../../lib/career-requirements');
+const { uuid } = require('../../lib/validation');
+const { canonicalDocument } = require('../../../../packages/student-documents/document-catalogue.cjs');
 
 exports.handler = async (event) => {
   if (event.httpMethod !== 'POST') return methodNotAllowed(['POST']);
@@ -20,6 +22,8 @@ exports.handler = async (event) => {
   if (!body) return json({ error: 'invalid_json' }, { statusCode: 400 });
   const { user_id, name, required = true, template_path, template_filename, template_mime, template_size } = body;
   if (!user_id || !String(name || '').trim()) return json({ error: 'missing_fields' }, { statusCode: 400 });
+  const careerId = body.career_template_id ? uuid(body.career_template_id) : null;
+  if (body.career_template_id && !careerId) return json({ error: 'invalid_career' }, { statusCode: 400 });
   const noDeadline = body.no_deadline === true;
   const deadline = noDeadline ? null : normalizeDeadline(body.deadline);
   if ((body.no_deadline !== undefined && typeof body.no_deadline !== 'boolean') || (!deadline && !noDeadline)) {
@@ -35,6 +39,17 @@ exports.handler = async (event) => {
     if (!await canManageClient(sb, admin, user_id)) return json({ error: 'client_not_assigned' }, { statusCode: 403 });
     const { data: target } = await sb.from('users').select('id').eq('id', user_id).single();
     if (!target) return json({ error: 'user_not_found' }, { statusCode: 404 });
+    let career = null;
+    if (careerId) {
+      const { data: assignment, error: assignmentError } = await sb.from('client_careers').select('career_template_id')
+        .eq('user_id', target.id).eq('career_template_id', careerId).maybeSingle();
+      if (assignmentError) throw assignmentError;
+      if (!assignment) return json({ error: 'career_not_assigned' }, { statusCode: 403 });
+      const { data: template, error: templateError } = await sb.from('career_templates').select('name,university').eq('id', careerId).single();
+      if (templateError) throw templateError;
+      career = template;
+    }
+    const canonical = canonicalDocument({ name, instructions: body.instructions }, { university: career?.university, careerName: career?.name });
 
     // La plantilla ya debe existir en Storage mediante una URL de subida firmada.
     if (template_path) {
@@ -59,8 +74,10 @@ exports.handler = async (event) => {
     }
 
     const { data, error } = await sb.from('documents').insert({
-      user_id: target.id, name: String(name).trim(), required: !!required,
+      user_id: target.id, name: canonical.name, required: !!required,
+      ...(canonical.instructions ? { instructions: canonical.instructions } : {}),
       status: 'required', source: 'admin_custom',
+      ...(careerId ? { career_template_id: careerId } : {}),
       deadline, no_deadline: noDeadline,
       template_path,
       template_filename: template_filename || null,

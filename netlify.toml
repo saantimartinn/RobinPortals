@@ -77,6 +77,9 @@ schedule = "30 4 * * *"
 [functions.admin-yuselico-weekly-digest]
 schedule = "0 7,8 * * 5"
 
+[functions.admin-student-documents-weekly-digest]
+schedule = "0 6,7 * * 5"
+
 [functions.admin-lead-reactivation]
 schedule = "*/5 * * * *"
 

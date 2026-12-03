@@ -479,6 +479,11 @@
 [functions."yuselico-weekly-digest"]
   schedule = "0 7,8 * * 5"
 
+# Viernes 08:00 Europe/Madrid: 06:00 UTC en verano / 07:00 UTC en invierno.
+# No envía hasta activar STUDENT_DOCUMENTS_DIGEST_ENABLED=true en Admin.
+[functions."student-documents-weekly-digest"]
+  schedule = "0 6,7 * * 5"
+
 # Reconciles bookings/replies every five minutes; sends only at 20:00 Madrid.
 # The migration installs the campaign disabled. Installation cannot send emails.
 [functions."lead-reactivation"]

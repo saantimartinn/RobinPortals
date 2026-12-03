@@ -29,6 +29,30 @@ Las pruebas se describen en [docs/TESTING.md](docs/TESTING.md). No subir secreto
 - [Entorno](docs/ENVIRONMENT.md): variables de entorno sin valores.
 - [Funciones de frontend/backend](docs/userguide/): recorridos detallados por capa funcional.
 
+## Documentos y carreras
+
+El catálogo compartido está en `packages/student-documents/document-catalogue.cjs`.
+Las nuevas carreras de grado cargan 14 documentos comunes y los requisitos de
+la universidad elegida; máster mantiene su lista independiente. Las plantillas
+son archivos adjuntos al requisito. Solo se reutilizan automáticamente cuando
+hay un único archivo registrado que corresponda a ese nombre y universidad.
+
+La pestaña Documentos del administrador agrupa por carrera. Una solicitud manual
+puede asignarse a una carrera del alumno o quedar en documentos generales.
+
+Para revisar la normalización de registros existentes, desde la raíz:
+
+```bash
+node apps/portal/scripts/normalize-document-catalogue.mjs
+```
+
+El comando es de lectura por defecto y guarda el plan y sus valores anteriores
+en `.netlify/document-catalogue-audit/`, fuera de Git. Para publicar: aplicar
+primero `202612030001_document_instructions.sql`, desplegar el código y ejecutar
+el comando con `--apply --expect-url=https://<proyecto-portal>.supabase.co`.
+La actualización es transaccional, rechaza cambios concurrentes y conserva IDs,
+archivos, estados y fechas. Los nombres ambiguos se conservan para revisión.
+
 ## Apps relacionadas
 
 - [Robin Admin](../admin/README.md): panel interno, CRM y finanzas.

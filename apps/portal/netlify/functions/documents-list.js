@@ -31,7 +31,7 @@ exports.handler = async (event) => {
         'id', 'user_id', 'name', 'required', 'status', 'uploaded_at', 'validated_at',
         'rejection_reason', 'source', 'created_at', 'career_template_id', 'file_path',
         'template_path', 'file_filename', 'file_mime', 'template_filename', 'template_mime',
-        'uploaded_by', 'validated_by', 'deadline', 'no_deadline',
+        'uploaded_by', 'validated_by', 'deadline', 'no_deadline', 'instructions',
       ].join(', '))
       .eq('user_id', target_uid)
       .order('created_at', { ascending: true });

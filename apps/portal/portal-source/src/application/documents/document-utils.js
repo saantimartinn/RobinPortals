@@ -1,4 +1,6 @@
 // Portal view or navigation module for document utils; the application shell owns session state.
+import documentCatalogue from '../../../../../../packages/student-documents/document-catalogue.cjs';
+export const { officialDocumentName, documentNameSuggestions, universityKey } = documentCatalogue;
 export const APP_PHASE_LABELS = [
   { key: 1, label: 'Presentación de carreras', desc: 'Te presentamos las opciones que mejor encajan contigo' },
   { key: 2, label: 'Elección de carreras', desc: 'Elegís juntos las universidades y programas a solicitar' },
@@ -11,12 +13,7 @@ export const APP_PHASE_LABELS = [
   { key: 9, label: 'Llegada al destino', desc: '¡Llegas a tu nuevo destino y comienza la aventura!' },
 ];
 
-export const DEFAULT_REQUIRED_DOCS = [
-  'Notas de 4º de la ESO',
-  'Notas de 1º de bachillerato',
-  'Notas de 2º de bachillerato',
-  'CV',
-];
+export const DEFAULT_REQUIRED_DOCS = documentCatalogue.COMMON_DOCUMENT_NAMES;
 
 export const DEFAULT_REQUIRED_DOCS_MASTER = [
   { name: 'CV', required: true },
@@ -26,23 +23,8 @@ export const DEFAULT_REQUIRED_DOCS_MASTER = [
   { name: 'Carta de motivación', required: true },
 ];
 
-export function buildDefaultDocs(level) {
-  const list = level === 'maestria' ? DEFAULT_REQUIRED_DOCS_MASTER : DEFAULT_REQUIRED_DOCS;
-  return list.map((entry) => {
-    const document = typeof entry === 'string' ? { name: entry, required: true } : entry;
-    return {
-      id: '',
-      type: 'document',
-      name: document.name,
-      deadline: '',
-      no_deadline: false,
-      required: document.required !== false,
-      template_file: null,
-      template_path: null,
-      template_filename: null,
-      template_mime: null,
-    };
-  });
+export function buildDefaultDocs(level, university = '', library = []) {
+  return documentCatalogue.defaultCareerRequirements(level, university, library).map(document => ({ ...document, template_file: null }));
 }
 
 export function statusLabel(status) {

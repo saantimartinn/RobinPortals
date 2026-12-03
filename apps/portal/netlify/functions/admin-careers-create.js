@@ -42,8 +42,17 @@ exports.handler = async (event) => {
 
     const required_docs = [];
     const uploadedTemplatePaths = [];
-    for (const [i, raw] of (Array.isArray(body.required_docs) ? body.required_docs : []).entries()) {
-      const doc = normalizeCareerRequirement(raw);
+    const rawRequirements = Array.isArray(body.required_docs) ? body.required_docs : [];
+    const needsLibraryAttachments = rawRequirements.some(item => item.template_path && !item.template_size
+      && !(previousTemplate?.required_docs || []).some(previous => previous.template_path === item.template_path));
+    const libraryPaths = new Set();
+    if (needsLibraryAttachments) {
+      const { data: library, error: libraryError } = await sb.from('career_templates').select('required_docs');
+      if (libraryError) throw libraryError;
+      for (const template of library || []) for (const item of template.required_docs || []) if (item.template_path) libraryPaths.add(item.template_path);
+    }
+    for (const [i, raw] of rawRequirements.entries()) {
+      const doc = normalizeCareerRequirement(raw, { university, careerName: name });
       if (!doc.name || (!doc.deadline && !doc.no_deadline)) {
         for (const path of uploadedTemplatePaths) await storage.removeObject(sb, path);
         return json({ error: 'invalid_requirement', index: i }, { statusCode: 400 });
@@ -51,8 +60,8 @@ exports.handler = async (event) => {
       if (doc.template_path) {
         const keyPrefix = `career-templates/${admin.id}`;
         const isNewUpload = !!raw.template_size;
-        const isExistingTemplate = !!previousTemplate && (previousTemplate.required_docs || [])
-          .some((item) => item.template_path === doc.template_path);
+        const isExistingTemplate = libraryPaths.has(doc.template_path) || (!!previousTemplate && (previousTemplate.required_docs || [])
+          .some((item) => item.template_path === doc.template_path));
         if ((isNewUpload && !storage.pathInsidePrefix(doc.template_path, keyPrefix)) || (!isNewUpload && !isExistingTemplate)) {
           for (const path of uploadedTemplatePaths) await storage.removeObject(sb, path);
           return json({ error: 'invalid_storage_path' }, { statusCode: 400 });
@@ -116,7 +125,8 @@ exports.handler = async (event) => {
           const existing = findCareerDocument(userDocuments, templateId, requirement, previous);
           if (existing) {
             retainedIds.add(existing.id);
-            const patch = { name: requirement.name, required: requirement.required !== false };
+            const patch = { name: requirement.name, required: requirement.required !== false,
+              ...(requirement.instructions ? { instructions: requirement.instructions } : {}) };
             if (requirement.template_path && requirement.template_path !== previous?.template_path) {
               const copied = await storage.copyObject(sb, requirement.template_path, {
                 keyPrefix: `${userId}/templates`, filename: requirement.template_filename || requirement.name,
@@ -144,6 +154,7 @@ exports.handler = async (event) => {
             required: requirement.required !== false, status: 'required', source: 'career_template',
             template_path, template_filename: requirement.template_filename || null,
             template_mime: requirement.template_mime || null, uploaded_by: null,
+            instructions: requirement.instructions || null,
           });
           if (insertError) throw insertError;
           documentsCreated += 1;

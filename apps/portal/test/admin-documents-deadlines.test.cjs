@@ -9,8 +9,8 @@ const { memoryDatabase } = require('../../../dev/fixtures/collaboration-db.cjs')
 const admin = { id: 'admin', email: 'advisor@example.test', role: 'admin' };
 const student = { id: '11111111-1111-4111-8111-111111111111', email: 'student@example.test', role: 'client', assigned_to: admin.email };
 
-function setup(actor = admin, client = student) {
-  const db = memoryDatabase({ users: [admin, client], documents: [] });
+function setup(actor = admin, client = student, seed = {}) {
+  const db = memoryDatabase({ users: [admin, client], documents: [], ...seed });
   function handler(name, uid = actor.id) {
     const filename = resolve(__dirname, `../netlify/functions/${name}.js`);
     const localRequire = createRequire(filename);
@@ -86,6 +86,21 @@ test('las nuevas fechas no permiten solicitar documentos de otro responsable', a
   assert.equal(response.status, 403);
   assert.equal(response.body.error, 'client_not_assigned');
   assert.equal(db.tables.documents.length, 0);
+});
+
+test('solo permite solicitar documentos para carreras asignadas al alumno y normaliza su nombre', async () => {
+  const careerId = '22222222-2222-4222-8222-222222222222';
+  const { db, add } = setup(admin, student, {
+    client_careers: [{ user_id: student.id, career_template_id: careerId }],
+    career_templates: [{ id: careerId, name: 'Business', university: 'Groningen University' }],
+  });
+  const saved = await add({ career_template_id: careerId, name: 'Notas de 1º de bachillerato', no_deadline: true });
+  assert.equal(saved.status,200);
+  assert.equal(saved.body.document.career_template_id,careerId);
+  assert.equal(saved.body.document.name,'Notas de 1º de bachillerato o equivalentes');
+  const rejected = await add({ career_template_id: '33333333-3333-4333-8333-333333333333', no_deadline: true });
+  assert.equal(rejected.status,403);
+  assert.equal(db.tables.documents.length,1);
 });
 
 test('la migración conserva documentos antiguos y rechaza fechas contradictorias', async () => {

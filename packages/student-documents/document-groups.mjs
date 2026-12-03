@@ -1,11 +1,7 @@
 // Shared display grouping: document records and uploads remain unique.
+import documentCatalogue from './document-catalogue.cjs';
 function normalizeDocumentName(value) {
-  return String(value || '')
-    .normalize('NFKD')
-    .replace(/[\u0300-\u036f]/g, '')
-    .trim()
-    .replace(/\s+/g, ' ')
-    .toLocaleLowerCase('es');
+  return documentCatalogue.nameKey(documentCatalogue.canonicalDocument({ name: value }).name);
 }
 
 export function groupStudentDocumentsByCareer(documents = [], careers = [], { shareUnlinkedDocuments = false } = {}) {
@@ -24,7 +20,7 @@ export function groupStudentDocumentsByCareer(documents = [], careers = [], { sh
   for (const document of documents || []) {
     const name = normalizeDocumentName(document.name);
     const matchingGroups = groups.filter(({ career, requiredNames }) =>
-      career.id === document.career_template_id || (name && requiredNames.has(name)) || (shareUnlinkedDocuments && !document.career_template_id));
+      career.id === document.career_template_id || (document.source !== 'admin_custom' && name && requiredNames.has(name)) || (shareUnlinkedDocuments && !document.career_template_id));
     const entry = { document, deadline: document.no_deadline ? null : document.deadline || null,
       noDeadline: document.no_deadline === true, careerNames: matchingGroups.map((group) => group.label) };
     if (!matchingGroups.length) ungrouped.push(entry);

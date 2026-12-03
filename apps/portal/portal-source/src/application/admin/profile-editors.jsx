@@ -1,8 +1,8 @@
 import { useEffect, useState } from 'react';
-import { BookOpen, ChevronDown, FileText, GraduationCap, Loader2, Pencil, Plus, Save, User } from 'lucide-react';
+import { BookOpen, ChevronDown, FileText, GraduationCap, Loader2, Pencil, Save, User } from 'lucide-react';
 import { Btn, Card, CardContent, CardHeader } from '../../ui.jsx';
 import { NAVY } from '../../theme.js';
-import { adminClientNoteSave, adminClientProfileSave } from '../../api.js';
+import { adminClientProfileSave } from '../../api.js';
 import academicSystemsConfig from '../../../../shared/academic-systems.cjs';
 import arrivalPack from '../../../../shared/arrival-pack.cjs';
 import { SubjectRanking } from '../onboarding/subject-ranking.jsx';
@@ -66,21 +66,4 @@ export function OnboardingQuestionnaire({client,questionnaire,onRefresh}){
    {editing?<AdminProfileEditor client={{...client,questionnaire}} onRefresh={onRefresh} formOnly onCancel={()=>setEditing(false)} onSaved={()=>{setEditing(false);setSaved(true);}}/>:blocks.map((block,bi)=><div key={bi}><div className="text-xs font-bold mb-2" style={{color:NAVY}}>{block.title}</div><div className="space-y-2">{(block.items||[]).map((item,ii)=><div key={ii} className="text-sm"><div className="text-slate-500 text-xs">{item.q}</div><div className="text-slate-800 whitespace-pre-wrap">{Array.isArray(item.a)?item.a.join(', '):String(item.a??'')}</div></div>)}</div></div>)}
   </CardContent></div>}
  </Card>;
-}
-
-function NoteEditor({note,onSave,busy}){
- const [text,setText]=useState(note.body||'');const [editing,setEditing]=useState(false);
- useEffect(()=>{setText(note.body||'');setEditing(false);},[note.id,note.body]);
- return <div className="admin-note-editor rounded-xl border border-slate-200 bg-slate-50 p-3"><div className="text-xs text-slate-500">{note.authorName||'Equipo Robin'}{note.createdAt?` · ${new Date(note.createdAt).toLocaleDateString('es-ES')}`:''}{note.editedAt?' · Editada':''}</div>{editing?<><textarea aria-label="Editar nota comercial" maxLength={10000} value={text} onChange={event=>setText(event.target.value)}/><div className="admin-note-actions"><Btn size="sm" variant="secondary" disabled={busy} onClick={()=>{setText(note.body||'');setEditing(false);}}>Cancelar</Btn><Btn size="sm" disabled={busy||!text.trim()} onClick={async()=>{if(await onSave({operation:'edit',note_id:note.id,text}))setEditing(false);}}>Guardar nota</Btn></div></>:<><p className="whitespace-pre-wrap text-sm text-slate-800">{note.body}</p><div className="admin-note-actions"><Btn size="sm" variant="secondary" onClick={()=>setEditing(true)}>Editar nota</Btn></div></>}</div>;
-}
-export function CommercialNotesEditor({client,onRefresh}){
- const [notes,setNotes]=useState(client.crm_notes||[]);const [version,setVersion]=useState(client.crm_notes_updated_at||null);const [text,setText]=useState('');const [busy,setBusy]=useState(false);const [status,setStatus]=useState(null);
- useEffect(()=>{setNotes(client.crm_notes||[]);setVersion(client.crm_notes_updated_at||null);setText('');setStatus(null);},[client.id,client.crm_notes_updated_at]);
- async function save(data){setBusy(true);setStatus(null);try{const result=await adminClientNoteSave(client.id,data,version);setNotes(result.crm_notes);setVersion(result.crm_notes_updated_at);await onRefresh?.();setStatus({type:'success',text:'Nota guardada.'});return true;}catch(error){setStatus({type:'error',text:errorMessage(error)});return false;}finally{setBusy(false);}}
- return <Card><CardHeader title="Notas comerciales" subtitle="Información interna editable, visible solo para administración" icon={FileText}/><CardContent className="space-y-3">
-  {!notes.length&&<p className="text-sm text-slate-400">No hay notas comerciales.</p>}
-  {notes.map(note=><NoteEditor key={note.id} note={note} busy={busy} onSave={save}/>)}
-  <div className="admin-note-editor"><label className="block text-xs text-slate-600" htmlFor={`new-note-${client.id}`}>Nueva nota comercial</label><textarea id={`new-note-${client.id}`} maxLength={10000} value={text} onChange={event=>setText(event.target.value)} placeholder="Añade información para el equipo…"/><div className="admin-note-actions"><Btn size="sm" disabled={busy||!text.trim()} onClick={async()=>{if(await save({operation:'add',text}))setText('');}}>{busy?<Loader2 size={14} className="animate-spin"/>:<Plus size={14}/>} Añadir nota</Btn></div></div>
-  {status&&<p role={status.type==='error'?'alert':'status'} className={`admin-profile-status is-${status.type}`}>{status.text}</p>}
- </CardContent></Card>;
 }

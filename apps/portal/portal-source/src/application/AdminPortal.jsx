@@ -10,7 +10,7 @@ import { AdminDashboard } from "./admin/dashboard.jsx";
 import { AdminPerfilAcademico } from "./admin/academic.jsx";
 import { AdminNotificaciones } from "./admin/notifications.jsx";
 import { AdminClientesList } from "./admin/clientManagement.jsx";
-import { AssignClientModal } from "./admin/clientManagement.jsx";
+import { AssignClientModal, TransferClientModal } from "./admin/clientManagement.jsx";
 import { AdminPerfil } from "./admin/profile.jsx";
 import { AdminEstadoFases } from "./admin/progress.jsx";
 import { AdminArrivalSummary } from './admin/AdminArrivalSummary.jsx';
@@ -171,6 +171,8 @@ export function AdminPortal({ user }) {
   const [assignLoading, setAssignLoading] = useState(false);
   const [assignError, setAssignError] = useState("");
   const [assignBusyId, setAssignBusyId] = useState(null);
+  const [transferClient, setTransferClient] = useState(null);
+  const [transferNotice, setTransferNotice] = useState('');
 
   async function reloadAssigned() {
     try {
@@ -204,6 +206,13 @@ export function AdminPortal({ user }) {
       setAssignBusyId(null);
     }
   }
+  function onTransferred(result, advisor) {
+    setTransferClient(null);
+    setTransferNotice(`Alumno transferido a ${advisor?.name || result.assigned_to}.`);
+    if (result.assigned_to !== adminId) setData((previous) => ({ ...previous, clients: previous.clients.filter((client) => client.id !== result.user_id) }));
+    navigate('clientes');
+    void reloadAssigned();
+  }
 
   useEffect(() => { const timer = setInterval(reloadAssigned, 30000); window.addEventListener('focus', reloadAssigned); return () => { clearInterval(timer); window.removeEventListener('focus', reloadAssigned); }; }, [adminId]);
 
@@ -235,10 +244,12 @@ export function AdminPortal({ user }) {
     <>
       <AdminTutorial portal="portal" user={user} onNavigate={tutorialNavigate}/>
       <AdminWorkspace user={user} active={active} client={selectedClient} clients={data.clients || []} isDeveloper={isDeveloper}
-        loading={loadingClients} error={loadError} onNavigate={navigate} onSwitchClient={switchClient}>
+        loading={loadingClients} error={loadError} onNavigate={navigate} onSwitchClient={switchClient} onRefreshClient={reloadAssigned}
+        onTransferClient={user.is_pro_admin === true || selectedClient?.assigned_to?.toLowerCase() === adminId ? () => { setTransferNotice(''); setTransferClient(selectedClient); } : undefined}>
 
           <main key={active + (selectedClient?.id || "list")}
             className="admin-content space-y-5 min-w-0" id="admin-content" tabIndex={-1}>
+            {transferNotice && <p role="status" className="admin-profile-status is-success">{transferNotice}</p>}
 
             {active === "inicio" && (
               <AdminDashboard
@@ -311,6 +322,7 @@ export function AdminPortal({ user }) {
           onClose={() => setAssignOpen(false)}
         />
       )}
+      {transferClient && <TransferClientModal client={transferClient} onTransferred={onTransferred} onClose={() => setTransferClient(null)} />}
       </AdminWorkspace>
     </>
   );

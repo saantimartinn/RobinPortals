@@ -3,7 +3,7 @@ import { useState, useEffect, useRef } from "react";
 import { CheckCircle2, Plus, Trash2, BookOpen, Loader2, Pencil } from "lucide-react";
 import { SOFT, NAVY } from "../../theme.js";
 import { Btn, Card, CardContent, CardHeader, Divider, Field } from "../../ui.jsx";
-import { buildDefaultDocs, newCareerRequirement, normalizeCareerRequirement } from "../documents/document-utils.js";
+import { buildDefaultDocs, newCareerRequirement, normalizeCareerRequirement, documentNameSuggestions, universityKey } from "../documents/document-utils.js";
 import { CareerRequirementsTimeline } from "../careers/CareerRequirementsTimeline.jsx";
 import { adminCareersListAll, adminCareersCreate, adminCareersDelete, adminCareersAssign, adminCareersUnassign } from "../../api.js";
 
@@ -24,10 +24,18 @@ export function AdminCarrerasNew({ client }) {
   const [editingId, setEditingId] = useState(null);
   const [busy, setBusy] = useState(false);
   const invalidRequirements = cDocs.some((item) => !item.name.trim() || (!item.deadline && !item.no_deadline));
+  const universityReference = {
+    maastricht: 'https://www.maastrichtuniversity.nl/additional-subject-requirements',
+    eindhoven: 'https://www.tue.nl/en/education/become-a-tue-student/admission-and-enrollment/documents-for-admission',
+  }[universityKey(cUni)];
 
   function changeLevel(lv) {
     setCLevel(lv);
-    setCDocs(buildDefaultDocs(lv));
+    setCDocs(buildDefaultDocs(lv, cUni, library));
+  }
+  function changeUniversity(value) {
+    if (!editingId && universityKey(value) !== universityKey(cUni)) setCDocs(buildDefaultDocs(cLevel, value, library));
+    setCUni(value);
   }
 
   async function refresh() {
@@ -199,7 +207,11 @@ export function AdminCarrerasNew({ client }) {
         <CardContent className="space-y-4">
           <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
             <Field label="Nombre" value={cName} onChange={setCName} placeholder="International Business" />
-            <Field label="Universidad" value={cUni} onChange={setCUni} placeholder="Maastricht University" />
+            <label className="block text-sm text-slate-600">Universidad
+              <input value={cUni} onChange={event => changeUniversity(event.target.value)} list="career-university-options"
+                placeholder="Maastricht University" className="mt-1 w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-sm" />
+              <datalist id="career-university-options">{[...new Set(library.map(career => career.university).filter(Boolean))].sort().map(university => <option key={university} value={university} />)}</datalist>
+            </label>
             <Field label="Ciudad (opcional)" value={cCity} onChange={setCCity} placeholder="Maastricht" />
           </div>
           <Divider />
@@ -217,7 +229,8 @@ export function AdminCarrerasNew({ client }) {
                 Máster
               </button>
             </div>
-            <div className="text-[11px] text-slate-400 mt-1.5">Carga la lista de documentos por defecto según el nivel. Puedes editarlos igualmente debajo.</div>
+            <div className="text-xs text-slate-500 mt-1.5">Las nuevas carreras cargan los documentos comunes y los específicos de la universidad. Puedes ajustar la lista y sus fechas.</div>
+            {universityReference && <a href={universityReference} target="_blank" rel="noreferrer" className="mt-2 inline-block text-xs text-slate-600 underline">Consultar los requisitos de la universidad</a>}
           </div>
           <div className="text-xs font-semibold text-slate-600 ">Requerimientos de la carrera</div>
           <div className="space-y-2">
@@ -230,6 +243,7 @@ export function AdminCarrerasNew({ client }) {
                     <option value="event">Evento</option>
                   </select>
                   <input value={d.name} onChange={(e) => setDocField(i, "name", e.target.value)}
+                    list={d.type === "event" ? undefined : "career-document-names"}
                     placeholder={d.type === "event" ? "Nombre del evento" : "Nombre del documento"}
                     className="flex-1 rounded-lg border border-slate-200 bg-slate-50 px-3 py-1.5 text-sm" />
                   <div className="space-y-1.5">
@@ -252,9 +266,9 @@ export function AdminCarrerasNew({ client }) {
                     <input type="checkbox" checked={!!d.required} onChange={(e) => setDocField(i, "required", e.target.checked)} />
                     Obligatorio
                   </label>
-                  {d.template_file ? (
+                  {d.template_file || d.template_path ? (
                     <span className="text-xs text-emerald-600 flex items-center gap-2">
-                      📎 Plantilla: {d.template_filename}
+                      📎 Plantilla: {d.template_filename || "Archivo adjunto"}
                       <button onClick={() => clearTemplate(i)} className="text-slate-400 hover:text-rose-500 underline text-[11px]">Quitar</button>
                     </span>
                   ) : (
@@ -264,6 +278,7 @@ export function AdminCarrerasNew({ client }) {
                     </label>
                   )}
                 </div>}
+                {d.instructions && <p className="text-xs text-slate-600">{d.instructions}</p>}
               </div>
             ))}
             <div className="flex flex-wrap gap-4">
@@ -271,6 +286,7 @@ export function AdminCarrerasNew({ client }) {
               <button onClick={addEvent} className="text-xs text-slate-500 hover:text-slate-800 underline">+ Añadir evento</button>
             </div>
           </div>
+          <datalist id="career-document-names">{documentNameSuggestions(cUni).map(name => <option key={name} value={name} />)}</datalist>
           <div className="flex justify-end">
             <Btn onClick={create} disabled={busy || !cName.trim() || !cUni.trim() || invalidRequirements}>
               {editingId ? <Pencil className="h-3.5 w-3.5" /> : <Plus className="h-3.5 w-3.5" />} {editingId ? "Guardar cambios" : "Crear carrera"}

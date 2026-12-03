@@ -1,6 +1,7 @@
 // Server-side career requirements helpers used by request handlers; provider calls and domain rules stay behind this boundary.
 const crypto = require('crypto');
 const { normalizeDocumentName } = require('./career-documents');
+const { canonicalDocument } = require('../../../packages/student-documents/document-catalogue.cjs');
 
 function normalizeDeadline(value) {
   const deadline = String(value || '').trim();
@@ -16,19 +17,21 @@ function requirementId(value) {
   return `req_${crypto.randomUUID()}`;
 }
 
-function normalizeCareerRequirement(raw = {}) {
+function normalizeCareerRequirement(raw = {}, context = {}) {
   const type = raw.type === 'event' ? 'event' : 'document';
   const noDeadline = type === 'document' && raw.no_deadline === true;
+  const canonical = type === 'document' ? canonicalDocument(raw, context) : raw;
   const base = {
     id: requirementId(raw.id),
     type,
-    name: String(raw.name || '').trim(),
+    name: String(canonical.name || '').trim(),
     deadline: noDeadline ? null : normalizeDeadline(raw.deadline),
   };
   if (type === 'event') return { ...base, required: false };
   return {
     ...base,
     ...(noDeadline ? { no_deadline: true } : {}),
+    ...(canonical.instructions ? { instructions: canonical.instructions } : {}),
     required: raw.required !== false,
     template_path: raw.template_path || null,
     template_filename: raw.template_filename || null,

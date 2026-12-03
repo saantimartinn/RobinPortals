@@ -5,6 +5,7 @@ import { LayoutDashboard, Users, Bell, Search, X, ArrowLeft, ArrowLeftRight, Che
 import { APP_STEPS } from "../application-steps.js";
 import arrivalPack from '../../../shared/arrival-pack.cjs';
 import { adminClientSections } from './admin-navigation.js';
+import { ClientComments } from './admin/ClientComments.jsx';
 import "./admin-portal.css";
 
 export const CLIENT_TABS = [
@@ -32,7 +33,7 @@ function adminName(user) {
   return key ? key.charAt(0).toUpperCase() + key.slice(1) : "Administrador";
 }
 
-export function AdminWorkspace({ user, active, client, clients, loading, error, onNavigate, onSwitchClient, isDeveloper = false, children }) {
+export function AdminWorkspace({ user, active, client, clients, loading, error, onNavigate, onSwitchClient, onTransferClient, onRefreshClient, isDeveloper = false, children }) {
   const name = adminName(user);
   const arrival = arrivalPack.isArrivalClient(client);
   const clientTabs = CLIENT_TABS.filter(tab => adminClientSections(client).includes(tab.key))
@@ -71,7 +72,8 @@ export function AdminWorkspace({ user, active, client, clients, loading, error, 
             <button ref={switchRef} className="admin-switch" onClick={() => setPickerOpen(true)}><ArrowLeftRight size={16} />Cambiar cliente</button>
           </div>
           <div className="admin-client-phase"><span className={client.requires_onboarding ? "is-onboarding" : ""}>{client.requires_onboarding ? "Registro pendiente" : arrival ? "Registro completado" : "Expediente activo"}</span><p>{arrival ? 'Pack Llegada' : `Paso ${client.application_phase || 1} · ${APP_STEPS.find(s => s.key === (client.application_phase || 1))?.label || "Proceso de admisión"}`}</p></div>
-          <p className="admin-client-responsibility">{client.shared_by ? `Compartido por ${client.shared_by} · Las reservas usan su calendario.` : "Cliente propio · Las reservas usan tu calendario."}</p>
+          <ClientComments key={client.id} client={client} onRefresh={onRefreshClient} />
+          <div className="admin-client-responsibility"><span>{client.shared_by ? `Compartido por ${client.shared_by} · Las reservas usan su calendario.` : "Cliente propio · Las reservas usan tu calendario."}</span>{onTransferClient && <button type="button" className="admin-switch" onClick={onTransferClient}><ArrowLeftRight size={16} />Cambiar asesor</button>}</div>
           <nav ref={tabRef} className="admin-client-tabs" aria-label="Expediente del alumno">{clientTabs.map(({ key, label, icon: Icon }) => <button key={key} onClick={() => onNavigate(key)} aria-current={active === key ? "page" : undefined}><Icon size={16} />{label}</button>)}</nav>
           <label className="admin-client-section-picker">Sección del expediente
             <select value={active} onChange={event => onNavigate(event.target.value)}>

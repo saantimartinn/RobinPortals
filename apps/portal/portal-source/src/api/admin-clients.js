@@ -14,8 +14,11 @@ export async function adminDeveloperClients(page = 1) {
 export async function adminDeveloperClientUpdate(id, column, value) {
   return api.post("/api/admin/developer-clients", { id, column, value });
 }
-export async function adminAssignClient(userId) {
-  return api.post("/api/admin/clients/assign", { user_id: userId });
+export async function adminListAdvisors() {
+  return api.get("/api/admin/clients/assign");
+}
+export async function adminAssignClient(userId, assignedTo) {
+  return api.post("/api/admin/clients/assign", { user_id: userId, ...(assignedTo === undefined ? {} : { assigned_to: assignedTo }) });
 }
 export async function adminConvertMentoriaClient(userId, targetType) {
   return api.post("/api/admin/clients/convert-mentoria", { user_id: userId, target_type: targetType });

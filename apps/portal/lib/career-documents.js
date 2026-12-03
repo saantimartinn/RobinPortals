@@ -1,11 +1,7 @@
 // Server-side career documents helpers used by request handlers; provider calls and domain rules stay behind this boundary.
+const { nameKey, canonicalDocument } = require('../../../packages/student-documents/document-catalogue.cjs');
 function normalizeDocumentName(value) {
-  return String(value || '')
-    .normalize('NFKD')
-    .replace(/[\u0300-\u036f]/g, '')
-    .trim()
-    .replace(/\s+/g, ' ')
-    .toLocaleLowerCase('es');
+  return nameKey(canonicalDocument({ name: value }).name);
 }
 
 function selectMissingRequiredDocs(requiredDocs, existingDocuments) {

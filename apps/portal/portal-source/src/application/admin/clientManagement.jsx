@@ -1,10 +1,11 @@
 // Admin workspace module for client management; AdminPortal composes these views.
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Search, Users, Plus, ChevronRight, Loader2, Folder, FolderPlus, Pencil, Trash2 } from "lucide-react";
 import { Badge, Btn, Card, CardContent, CardHeader } from "../../ui.jsx";
 import { ClientAvatar } from "./ClientAvatar.jsx";
 import { useDebounced } from "./useDebounced.js";
 import { api } from "../../api/core.js";
+import { adminAssignClient, adminListAdvisors } from "../../api/admin-clients.js";
 import { APP_STEPS } from "../../application-steps.js";
 import arrivalPack from '../../../../shared/arrival-pack.cjs';
 import { clientsInFolder, folderPath } from "../../../../../../packages/client-folders/model.mjs";
@@ -15,10 +16,18 @@ const PHASE_COLORS = [
   ["#fce9ed", "#9a3c55"], ["#e0f3ef", "#286a60"], ["#fff0e3", "#94551f"],
   ["#e8ebfa", "#465396"], ["#e7f4e8", "#397441"], ["#ddf3e6", "#22633f"],
 ];
+const ARRIVAL_PHASE = { key: 'arrival', label: 'Pack Llegada' };
+function clientPhase(client) {
+  return arrivalPack.isArrivalClient(client) ? ARRIVAL_PHASE
+    : APP_STEPS.find((step) => step.key === Number(client.application_phase || 1)) || APP_STEPS[0];
+}
+function phaseColors(phase) {
+  return phase.key === 'arrival' ? ['#edf0f5', '#536079'] : PHASE_COLORS[phase.key - 1];
+}
 function ClientPhaseBadge({ client }) {
   if (arrivalPack.isArrivalClient(client)) return <div className="admin-client-phase-label">{client.requires_onboarding && <Badge tone="amber">Registro pendiente</Badge>}<Badge tone="navy">Pack Llegada</Badge></div>;
-  const phase = APP_STEPS.find((step) => step.key === Number(client.application_phase || 1)) || APP_STEPS[0];
-  const [background, color] = PHASE_COLORS[phase.key - 1];
+  const phase = clientPhase(client);
+  const [background, color] = phaseColors(phase);
   return <div className="admin-client-phase-label">
     {client.requires_onboarding && <Badge tone="amber">Registro pendiente</Badge>}
     <span className="admin-phase-chip" style={{ background, color, borderColor: `${color}30` }}>Fase {phase.key} · {phase.label}</span>
@@ -49,24 +58,33 @@ function FolderedClients({ clients, totalCount, onSelect }) {
   const items = data.items || [];
   const children = folders.filter((folder) => folder.parent_id === selectedId).sort((a, b) => a.name.localeCompare(b.name, 'es'));
   const visible = clientsInFolder(clients, items, 'alumno', selectedId);
+  const groups = [...APP_STEPS, ARRIVAL_PHASE].map((phase) => ({
+    ...phase, clients: visible.filter((client) => clientPhase(client).key === phase.key),
+  })).filter((group) => group.clients.length);
   return <div className="client-folder-browser">
     <div className="client-folder-bar"><nav aria-label="Ruta de carpetas"><button type="button" {...dropProps(null)} onClick={() => open(null)}>Todos los clientes</button>{folderPath(folders, selectedId).map((folder) => <span key={folder.id}><ChevronRight /><button type="button" {...dropProps(folder.id)} onClick={() => open(folder.id)}>{folder.name}</button></span>)}</nav><form onSubmit={(event) => { event.preventDefault(); if (name.trim()) void change({ action: 'create', name: name.trim(), parentId: selectedId }).then(() => setName('')); }}><input aria-label="Nombre de nueva carpeta" value={name} maxLength={80} onChange={(event) => setName(event.target.value)} placeholder="Nueva carpeta" /><button type="submit" disabled={busy || !name.trim()}><FolderPlus />Crear carpeta</button></form></div>
     {error && <p role="alert" className="client-folder-error">{error}</p>}
     <div className="client-folder-tiles">{children.map((folder) => <div className="client-folder-tile" key={folder.id} {...dropProps(folder.id)}><button type="button" className="client-folder-open" onClick={() => open(folder.id)}><Folder /><span>{folder.name}</span><small>{items.filter((item) => item.folder_id === folder.id).length} clientes</small></button><button type="button" title="Renombrar" aria-label={`Renombrar ${folder.name}`} onClick={() => { const value = window.prompt('Nombre de la carpeta', folder.name); if (value?.trim()) void change({ action: 'rename', folderId: folder.id, name: value.trim() }); }}><Pencil /></button><button type="button" title="Eliminar carpeta vacía" aria-label={`Eliminar ${folder.name}`} onClick={() => { if (window.confirm(`¿Eliminar la carpeta vacía «${folder.name}»?`)) void change({ action: 'delete', folderId: folder.id }); }}><Trash2 /></button></div>)}</div>
-    <div className="client-folder-client-grid">{visible.map((c) => (
-      <div className="client-folder-client" key={c.id} draggable onDragStart={(event) => { event.dataTransfer.effectAllowed = 'move'; event.dataTransfer.setData('application/x-robin-client', JSON.stringify({ source: 'alumno', id: c.id })); }}>
-        <button onClick={() => onSelect(c)} className="admin-client-row w-full flex items-center gap-3 rounded-xl border border-slate-100 bg-white px-4 py-3 hover:border-slate-300 hover:bg-slate-50 transition text-left">
-          <ClientAvatar nombre={c.nombre} apellidos={c.apellidos} size="lg" />
-          <div className="min-w-0 flex-1">
-            <div className="text-sm font-semibold text-slate-900 truncate">{c.nombre} {c.apellidos}</div>
-            <div className="text-xs text-slate-400 truncate">{c.email && `${c.email} · `}ID: {c.lead_id || c.id}</div>
+    <div className="admin-client-phase-groups">{groups.map((group) => {
+      const [background, color] = phaseColors(group);
+      return <section className="admin-client-phase-group" key={group.key} aria-labelledby={`client-phase-${group.key}`} style={{ '--phase-background': background, '--phase-color': color }}>
+        <header className="admin-client-phase-group-header"><h3 id={`client-phase-${group.key}`}>{group.key !== 'arrival' && <span>Fase {group.key}</span>}{' '}{group.label}</h3><span>{group.clients.length} {group.clients.length === 1 ? 'alumno' : 'alumnos'}</span></header>
+        <div className="client-folder-client-grid">{group.clients.map((c) => (
+          <div className="client-folder-client" key={c.id} draggable onDragStart={(event) => { event.dataTransfer.effectAllowed = 'move'; event.dataTransfer.setData('application/x-robin-client', JSON.stringify({ source: 'alumno', id: c.id })); }}>
+            <button onClick={() => onSelect(c)} className="admin-client-row w-full rounded-xl border border-slate-100 bg-white px-4 py-3 hover:border-slate-300 hover:bg-slate-50 transition text-left">
+              <ClientAvatar nombre={c.nombre} apellidos={c.apellidos} size="lg" />
+              <div className="admin-client-row-identity">
+                <div className="admin-client-row-name text-sm font-semibold text-slate-900">{c.nombre} {c.apellidos}</div>
+                <div className="admin-client-row-meta text-xs text-slate-400">{c.email && `${c.email} · `}ID: {c.lead_id || c.id}</div>
+              </div>
+              {c.shared_by && <span className="admin-client-row-shared text-xs rounded-full border border-amber-200 bg-amber-50 px-2 py-1 text-amber-800">Compartido por {c.shared_by}</span>}
+              <ClientPhaseBadge client={c} />
+              <ChevronRight className="admin-client-row-arrow h-4 w-4 text-slate-300" />
+            </button>
           </div>
-          {c.shared_by && <span className="text-xs rounded-full border border-amber-200 bg-amber-50 px-2 py-1 text-amber-800">Compartido por {c.shared_by}</span>}
-          <ClientPhaseBadge client={c} />
-          <ChevronRight className="h-4 w-4 text-slate-300 flex-shrink-0" />
-        </button>
-      </div>
-    ))}</div>
+        ))}</div>
+      </section>;
+    })}</div>
 
     {!children.length && !visible.length && <p className="client-folder-empty">{totalCount === 0 ? 'Aún no tienes clientes asignados.' : 'No hay clientes en esta carpeta o búsqueda.'}</p>}
   </div>;
@@ -76,7 +94,7 @@ export function AdminClientesList({ clients, totalCount, searchQ, onSearch, onSe
   return (
     <div className="space-y-5">
       <Card>
-        <CardHeader title="Tus clientes" subtitle={`${totalCount} cliente(s) asignado(s)`} icon={Users}
+        <CardHeader title="Tus clientes" subtitle={`${totalCount} cliente(s) asignado(s) · Organizados por fase`} icon={Users}
           right={
             <div className="flex items-center gap-2">
               <Badge tone="navy">{clients.length} mostrando</Badge>
@@ -181,4 +199,54 @@ export function AssignClientModal({ canReassign = false, adminEmail, list, loadi
       </div>
     </div>
   );
+}
+
+export function TransferClientModal({ client, onTransferred, onClose }) {
+  const dialogRef = useRef(null);
+  const [advisors, setAdvisors] = useState([]);
+  const [assignedTo, setAssignedTo] = useState('');
+  const [loading, setLoading] = useState(true);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const name = [client.nombre, client.apellidos].filter(Boolean).join(' ') || client.email || 'Alumno';
+  useEffect(() => {
+    const dialog = dialogRef.current;
+    const previousFocus = document.activeElement;
+    dialog.showModal();
+    let active = true;
+    adminListAdvisors().then((result) => {
+      if (active) setAdvisors((result.advisors || []).filter((advisor) => advisor.email !== client.assigned_to?.toLowerCase()));
+    }).catch(() => { if (active) setError('No se pudo cargar la lista de asesores.'); })
+      .finally(() => { if (active) setLoading(false); });
+    return () => { active = false; dialog.close(); previousFocus?.focus(); };
+  }, [client.id]);
+  async function transfer(event) {
+    event.preventDefault();
+    if (!assignedTo || busy) return;
+    setBusy(true); setError('');
+    try {
+      const result = await adminAssignClient(client.id, assignedTo);
+      onTransferred(result, advisors.find((advisor) => advisor.email === assignedTo));
+    } catch (cause) {
+      const code = cause.data?.error;
+      setError(code === 'assignment_conflict' ? 'La asignación ha cambiado. Recarga el expediente antes de continuar.'
+        : code === 'only_pro_can_reassign' ? 'Solo puedes transferir alumnos que tengas asignados.'
+        : code === 'invalid_advisor' ? 'Este asesor ya no está disponible. Recarga el expediente.' : 'No se pudo cambiar el asesor. Vuelve a intentarlo.');
+    } finally { setBusy(false); }
+  }
+  return <dialog ref={dialogRef} className="admin-client-picker admin-transfer-dialog" aria-labelledby="transfer-client-title" onCancel={(event) => { event.preventDefault(); if (!busy) onClose(); }}>
+    <form onSubmit={transfer}>
+      <div className="admin-picker-header"><h2 id="transfer-client-title">Cambiar asesor</h2><button type="button" aria-label="Cerrar cambio de asesor" disabled={busy} onClick={onClose}>×</button></div>
+      <p className="admin-picker-hint">Transfiere el expediente de <strong>{name}</strong> a otro asesor. Se conservarán sus documentos, progreso y comentarios internos.</p>
+      <label className="admin-transfer-field">Nuevo asesor
+        <select autoFocus required value={assignedTo} disabled={loading || busy} onChange={(event) => setAssignedTo(event.target.value)}>
+          <option value="">{loading ? 'Cargando asesores…' : 'Selecciona un asesor'}</option>
+          {advisors.map((advisor) => <option key={advisor.id} value={advisor.email}>{advisor.name} · {advisor.email}</option>)}
+        </select>
+      </label>
+      {!loading && !error && !advisors.length && <p className="admin-picker-hint">No hay otros asesores disponibles para este portal.</p>}
+      {error && <p role="alert" className="admin-profile-status is-error">{error}</p>}
+      <div className="admin-note-actions"><Btn type="button" variant="secondary" disabled={busy} onClick={onClose}>Cancelar</Btn><Btn type="submit" disabled={loading || busy || !assignedTo}>{busy ? 'Transfiriendo…' : 'Transferir alumno'}</Btn></div>
+    </form>
+  </dialog>;
 }

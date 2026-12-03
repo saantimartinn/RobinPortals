@@ -110,6 +110,7 @@ exports.handler = async (event) => {
           template_mime: d.template_mime || null,
           source: 'career_template',
           uploaded_by: null,
+          instructions: d.instructions || null,
         });
       }
       if (rows.length) {

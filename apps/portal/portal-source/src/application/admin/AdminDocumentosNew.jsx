@@ -1,31 +1,39 @@
 // Admin workspace module for admin documentos new; AdminPortal composes these views.
-import { useState, useEffect } from "react";
-import { FileText, UploadCloud, Download, Eye, Plus, Trash2, Loader2 } from "lucide-react";
-import { Badge, Btn, Card, CardContent, CardHeader, Field } from "../../ui.jsx";
-import { statusLabel, formatDocumentDeadline } from "../documents/document-utils.js";
-import { documentsGet, adminDocumentsList, adminDocumentsReview, adminDocumentsAdd, adminDocumentsDelete } from "../../api.js";
+import { useState, useEffect, useRef } from "react";
+import { FileText, UploadCloud, Download, Eye, Plus, Trash2, Loader2, BookOpen } from "lucide-react";
+import { Badge, Btn, Card, CardContent, CardHeader } from "../../ui.jsx";
+import { statusLabel, formatDocumentDeadline, groupStudentDocumentsByCareer, documentNameSuggestions } from "../documents/document-utils.js";
+import { documentsGet, adminDocumentsList, adminDocumentsReview, adminDocumentsAdd, adminDocumentsDelete, adminCareersListAll } from "../../api.js";
 
 export function AdminDocumentosNew({ client }) {
+  const currentClient = useRef(client.id);
+  currentClient.current = client.id;
   const [docs, setDocs] = useState([]);
+  const [careers, setCareers] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [busyId, setBusyId] = useState(null);
 
   const [newName, setNewName] = useState("");
+  const [newCareerId, setNewCareerId] = useState("");
   const [newRequired, setNewRequired] = useState(true);
   const [newDeadline, setNewDeadline] = useState("");
   const [newNoDeadline, setNewNoDeadline] = useState(false);
   const [newTemplate, setNewTemplate] = useState(null);
 
   async function refresh() {
+    if (client.id !== currentClient.current) return;
     setLoading(true); setError("");
     try {
-      const res = await adminDocumentsList(client.id);
+      const [res, careerState] = await Promise.all([adminDocumentsList(client.id), adminCareersListAll(client.id)]);
+      if (client.id !== currentClient.current) return;
       setDocs(res.documents || []);
-    } catch (e) { setError(e.message || "Error."); }
-    finally { setLoading(false); }
+      const assigned = new Set(careerState.assigned_template_ids || []);
+      setCareers((careerState.templates || []).filter(career => assigned.has(career.id)));
+    } catch (e) { if (client.id === currentClient.current) setError(e.message || "Error."); }
+    finally { if (client.id === currentClient.current) setLoading(false); }
   }
-  useEffect(() => { refresh(); }, [client?.id]);
+  useEffect(() => { setDocs([]); setCareers([]); setNewCareerId(""); setNewName(""); setBusyId(null); void refresh(); }, [client?.id]);
 
   async function review(d, decision, reason) {
     setBusyId(d.id);
@@ -38,8 +46,10 @@ export function AdminDocumentosNew({ client }) {
     setBusyId("new"); setError("");
     try {
       const payload = { user_id: client.id, name: newName.trim(), required: newRequired,
+        ...(newCareerId ? { career_template_id: newCareerId } : {}),
         deadline: newNoDeadline ? null : newDeadline, no_deadline: newNoDeadline };
       await adminDocumentsAdd(payload, newTemplate);
+      if (client.id !== currentClient.current) return;
       setNewName(""); setNewRequired(true); setNewTemplate(null);
       setNewDeadline(""); setNewNoDeadline(false);
       await refresh();
@@ -66,12 +76,29 @@ export function AdminDocumentosNew({ client }) {
     document.body.appendChild(a); a.click(); a.remove();
   }
 
+  const { groups, ungrouped } = groupStudentDocumentsByCareer(docs, careers);
+  const documentGroups = [
+    ...groups.map(group => ({ ...group, key: group.career.id })),
+    ...(ungrouped.length ? [{ key: "general", label: "Documentos generales / sin carrera", documents: ungrouped }] : []),
+  ];
+
   return (
     <div className="space-y-5">
       <Card>
         <CardHeader title="Pedir documento al alumno" subtitle="Opcionalmente adjunta una plantilla" icon={UploadCloud} />
         <CardContent className="space-y-3">
-          <Field label="Nombre del documento" value={newName} onChange={setNewName} placeholder="Carta de motivación" />
+          <label className="block text-sm text-slate-700">Carrera
+            <select aria-label="Carrera del documento" value={newCareerId} onChange={event => setNewCareerId(event.target.value)}
+              className="mt-1 block w-full rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-sm">
+              <option value="">General / sin carrera</option>
+              {careers.map(career => <option key={career.id} value={career.id}>{career.name} · {career.university}</option>)}
+            </select>
+          </label>
+          <label className="block text-sm text-slate-700">Nombre del documento
+            <input value={newName} onChange={event => setNewName(event.target.value)} list="admin-document-names"
+              placeholder="Nombre oficial del documento" className="mt-1 block w-full rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-sm" />
+            <datalist id="admin-document-names">{documentNameSuggestions(careers.find(career => career.id === newCareerId)?.university).map(name => <option key={name} value={name} />)}</datalist>
+          </label>
           <div className="flex flex-wrap items-end gap-3">
             <label className="block">
               <span className="text-xs font-semibold text-slate-500">Deadline</span>
@@ -111,18 +138,26 @@ export function AdminDocumentosNew({ client }) {
           ) : docs.length === 0 ? (
             <div className="text-sm text-slate-400 text-center py-6">Aún sin documentos.</div>
           ) : (
-            <div className="space-y-2">
-              {docs.map((d) => {
+            <div className="space-y-4">
+              {documentGroups.map(group => <details key={group.key} className="rounded-xl border border-slate-200" open>
+                <summary className="cursor-pointer rounded-xl bg-slate-50 px-4 py-3 text-sm text-slate-700">
+                  <span className="inline-flex items-center gap-2 font-semibold"><BookOpen className="h-4 w-4" />{group.career?.name || group.label}</span>
+                  {group.career?.university && <span className="ml-2 text-xs text-slate-500">{group.career.university}</span>}
+                  <span className="ml-2 text-xs text-slate-500">{group.documents.length} documento(s)</span>
+                </summary>
+                <div className="space-y-2 p-3">
+              {group.documents.map(({ document: d, deadline: dueDate, noDeadline }) => {
                 const info = statusLabel(d.status);
-                const deadline = d.no_deadline ? null : formatDocumentDeadline(d.deadline);
+                const deadline = noDeadline ? null : formatDocumentDeadline(dueDate);
                 return (
                   <div key={d.id} className="rounded-xl border border-slate-100 bg-white px-3 py-2.5">
                     <div className="flex items-center justify-between gap-2">
                       <div className="min-w-0 flex-1">
-                        <div className="text-sm font-medium text-slate-900 truncate">{d.name}</div>
-                        {(deadline || d.no_deadline) && <div className="mt-0.5 text-xs text-slate-600">
-                          {deadline ? <>Fecha límite: <time dateTime={d.deadline}>{deadline}</time></> : "Sin deadline"}
-                        </div>}
+                        <div className="text-sm font-medium text-slate-900 break-words">{d.name}</div>
+                        {d.instructions && <p className="mt-1 whitespace-pre-line text-xs text-slate-600">{d.instructions}</p>}
+                        <div className="mt-0.5 text-xs text-slate-600">
+                          {deadline ? <>Fecha límite: <time dateTime={dueDate}>{deadline}</time></> : noDeadline ? "Sin deadline" : "Sin fecha asignada"}
+                        </div>
                         <div className="text-xs text-slate-400">
                           {d.required ? "Obligatorio" : "Opcional"}
                           {d.uploaded_at && ` · subido ${new Date(d.uploaded_at).toLocaleDateString("es-ES")} por ${d.uploaded_by === "admin" ? "ti" : "el alumno"}`}
@@ -159,6 +194,8 @@ export function AdminDocumentosNew({ client }) {
                   </div>
                 );
               })}
+                </div>
+              </details>)}
             </div>
           )}
         </CardContent>

@@ -93,3 +93,14 @@ test('editar un documento permite quitar y reponer su deadline sin perder el arc
   assert.equal(db.tables.career_templates[0].required_docs[0].no_deadline, undefined);
   assert.deepEqual(db.tables.documents, [document]);
 });
+
+test('reutiliza una plantilla registrada en la biblioteca, pero rechaza rutas ajenas', async () => {
+  const { db, save } = setup({ career_templates: [{ id: 'existing', required_docs: [{ name: 'CV', template_path: 'career-templates/known/cv.pdf' }] }] });
+  const valid = await save({ required_docs: [{ name: 'CV', no_deadline: true, template_path: 'career-templates/known/cv.pdf' }] });
+  assert.equal(valid.status,200);
+  assert.equal(valid.body.template.required_docs[0].template_path,'career-templates/known/cv.pdf');
+  const invalid = await save({ required_docs: [{ name: 'CV', no_deadline: true, template_path: 'private/another-student.pdf' }] });
+  assert.equal(invalid.status,400);
+  assert.equal(invalid.body.error,'invalid_storage_path');
+  assert.equal(db.tables.career_templates.length,2);
+});

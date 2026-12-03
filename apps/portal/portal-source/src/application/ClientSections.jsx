@@ -247,6 +247,7 @@ export function DocumentosCliente() {
         <div className="flex items-center justify-between gap-2">
           <div className="min-w-0 flex-1">
             <div className="text-sm font-medium text-slate-900">{t(d.name)}</div>
+            {d.instructions && <p className="mt-1 whitespace-pre-line text-xs text-slate-600">{d.instructions}</p>}
             <div className="student-document-deadline"><CalendarDays size={13} aria-hidden="true" />
               {dueDate ? <span>{t("Fecha límite: ")}<time dateTime={deadline}>{dueDate}</time></span> : <span>{t(noDeadline ? "Sin deadline" : "Sin fecha asignada")}</span>}
             </div>

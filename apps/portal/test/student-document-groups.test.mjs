@@ -85,13 +85,25 @@ test('los documentos sueltos muestran su fecha o la elección explícita de no t
   assert.equal(result.ungrouped[1].noDeadline,true);
   assert.equal(result.ungrouped[2].noDeadline,false);
 });
-test('un documento manual conserva su deadline aunque comparta nombre con un requisito de carrera', () => {
+test('un documento manual sin carrera queda en generales aunque comparta nombre con un requisito', () => {
   const assigned = [{id:'a',required_docs:[{name:'CV',deadline:'2027-02-20'}]}];
   const dated = groupStudentDocumentsByCareer([{id:'cv',name:'CV',source:'admin_custom',deadline:'2027-04-01'}],assigned);
-  assert.equal(dated.groups[0].documents[0].deadline,'2027-04-01');
+  assert.equal(dated.groups.length,0);
+  assert.equal(dated.ungrouped[0].deadline,'2027-04-01');
   const undated = groupStudentDocumentsByCareer([{id:'cv',name:'CV',source:'admin_custom',no_deadline:true}],assigned);
-  assert.equal(undated.groups[0].documents[0].deadline,null);
-  assert.equal(undated.groups[0].documents[0].noDeadline,true);
+  assert.equal(undated.ungrouped[0].deadline,null);
+  assert.equal(undated.ungrouped[0].noDeadline,true);
+});
+test('un documento manual asignado solo aparece en su carrera y las variantes oficiales comparten archivo', () => {
+  const assigned = [{id:'a',required_docs:[{name:'CV'}]},{id:'b',required_docs:[{name:'CV'}]}];
+  const own = groupStudentDocumentsByCareer([{id:'cv',name:'CV',source:'admin_custom',career_template_id:'a'}],assigned);
+  assert.deepEqual(own.groups.map(group=>group.career.id),['a']);
+  const academic = groupStudentDocumentsByCareer([{id:'grades',name:'Notas de 1º de bachillerato',status:'validated'}],[
+    {id:'a',required_docs:[{name:'Notas de 1º de bachillerato o equivalentes'}]},
+    {id:'b',required_docs:[{name:'Notas de 1º de bachillerato o equivalente'}]},
+  ]);
+  assert.equal(academic.groups.length,2);
+  assert.equal(academic.groups[0].documents[0].document,academic.groups[1].documents[0].document);
 });
 test('el marcador cuenta como entregados los aprobados y pendientes de revisión, excluyendo rechazados y ausentes', async () => {
   const {studentDocumentProgress}=await import('../../../packages/student-documents/document-groups.mjs');

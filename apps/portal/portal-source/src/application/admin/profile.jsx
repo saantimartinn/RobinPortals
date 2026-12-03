@@ -7,7 +7,7 @@ import { Badge, Btn, Card, CardContent, CardHeader } from "../../ui.jsx";
 import { adminCareerSuggestions, adminCareerSuggestionsRegenerate, adminCareerSuggestionFeedback } from "../../api.js";
 import { LivedAbroadCard } from "../StudentProfile.jsx";
 import { ConvertMentoria } from "./ConvertMentoria.jsx";
-import { AdminProfileEditor, CommercialNotesEditor, INTERESTS, OnboardingQuestionnaire } from "./profile-editors.jsx";
+import { AdminProfileEditor, INTERESTS, OnboardingQuestionnaire } from "./profile-editors.jsx";
 import arrivalPack from '../../../../shared/arrival-pack.cjs';
 
 export function AdminPerfil({ client, onRefresh }) {
@@ -107,7 +107,6 @@ export function AdminPerfil({ client, onRefresh }) {
       </Card>
 
       <AdminProfileEditor client={client} onRefresh={onRefresh} personalOnly />
-      <CommercialNotesEditor client={client} onRefresh={onRefresh} />
       <MeetingHistory clientId={client.id} portal="portal"/>
 
       {!arrival && <>

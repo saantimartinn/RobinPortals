@@ -8,7 +8,9 @@ import { isAdminUser } from '../portal-source/src/session.js';
 test('los documentos por defecto conservan grado y máster separados', () => {
   const degree = buildDefaultDocs('grado');
   const master = buildDefaultDocs('maestria');
-  assert.equal(degree.length, 4);
+  assert.equal(degree.length, 14);
+  assert.ok(degree.some(document => document.name === 'DNI (parte frontal)'));
+  assert.ok(degree.some(document => document.name === 'Foto tipo retrato'));
   assert.equal(master.length, 5);
   assert.equal(master.find((document) => document.name.startsWith('Examen')).required, false);
   assert.deepEqual(statusLabel('validated'), { tone: 'green', label: 'Validado' });
@@ -30,7 +32,7 @@ test('agrupa documentos por todas las carreras que los requieren sin duplicar la
   const result = groupStudentDocumentsByCareer(documents, careers);
   assert.deepEqual(result.groups.map((group) => group.documents.map((entry) => entry.document.id)), [
     ['shared', 'letter', 'cv'],
-    ['shared'],
+    ['shared', 'cv'],
   ]);
   assert.deepEqual(result.groups[0].documents[0].careerNames, [
     'Psicología · Universidad A',
