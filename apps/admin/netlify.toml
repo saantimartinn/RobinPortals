@@ -484,6 +484,10 @@
 [functions."student-documents-weekly-digest"]
   schedule = "0 6,7 * * 5"
 
+# Diario 19:00 Europe/Madrid: 17:00 UTC en verano / 18:00 UTC en invierno.
+[functions."onboarding-daily-reminders"]
+  schedule = "0 17,18 * * *"
+
 # Reconciles bookings/replies every five minutes; sends only at 20:00 Madrid.
 # The migration installs the campaign disabled. Installation cannot send emails.
 [functions."lead-reactivation"]
