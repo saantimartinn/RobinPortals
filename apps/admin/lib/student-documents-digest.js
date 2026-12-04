@@ -1,7 +1,7 @@
 const { getSupabase } = require('./supabase');
 const { getJuniorSupabase } = require('./junior-supabase');
 const { getAdminSupabase } = require('./admin-supabase');
-const { isApplicationAdmin } = require('./authorization');
+const { isApplicationAdmin, normalizeEmail } = require('./authorization');
 const { isTestRecord } = require('../../../packages/auth/release-test.cjs');
 const { normalizeDocumentName } = require('../../portal/lib/career-documents');
 const { sendEmail } = require('./email');
@@ -62,7 +62,7 @@ async function buildStudentMessages({ users, documents, assignments, templates, 
     const careerText = missingGroups.map(group => `*${group.label}*\n${group.documents.map(d => `• ${d.name}${d.resubmit ? ' (corregir y volver a subir)' : ''}${d.deadline ? ` [${d.deadline}]` : ''}`).join('\n')}`).join('\n\n');
     const dateNotice = missingGroups.some(g => g.documents.some(d => d.deadline)) ? 'Fechas del portal entre corchetes.\n\n' : '';
     const message = `${intro}\n\n${dateNotice}${careerText}\n\n¿Puedes dejarlos subidos antes del domingo por la noche? Así los revisamos el lunes. Prioriza las fechas indicadas. Si no puedes conseguir alguno, avísanos hoy. ¡Vamos a avanzar este finde! 💪\n\nSube los documentos aquí: https://project-robin.com/${portal === 'robinjr' ? 'robinjr' : 'portal'}/`;
-    students.push({ name, portal, groups: missingGroups, pendingCount: uniqueDocumentIds.size, message });
+    students.push({ name, portal, assignedTo: normalizeEmail(user.assigned_to), groups: missingGroups, pendingCount: uniqueDocumentIds.size, message });
   }
   return students.sort((a, b) => a.name.localeCompare(b.name, 'es'));
 }
@@ -82,7 +82,7 @@ async function collectStudentMessages({ portalDb = getSupabase(), juniorDb = get
   const excludedLeadIds = testLeads.filter(isTestRecord).map(row => row.id);
   const load = async (db, portal) => {
     const [users, documents, assignments, templates] = await Promise.all([
-      paged(db, 'users', 'id,lead_id,email,username,role,nombre,apellidos,contract_data'),
+      paged(db, 'users', 'id,lead_id,email,username,role,nombre,apellidos,contract_data,assigned_to'),
       paged(db, 'documents', `id,user_id,name,required,status,file_path,source,career_template_id,deadline,rejection_reason${portal === 'portal' ? ',no_deadline' : ''}`),
       paged(db, 'client_careers', 'id,user_id,career_template_id'),
       paged(db, 'career_templates', 'id,name,university,required_docs'),
@@ -153,12 +153,14 @@ function renderDigestParts(students, options = {}) {
 }
 
 async function sendStudentDocumentsDigest({ now = new Date(), mailer = sendEmail, collect = collectStudentMessages } = {}) {
-  const digests = renderDigestParts(await collect(), { now });
+  const students = await collect();
+  const digests = RECIPIENTS.flatMap(recipient => renderDigestParts(students.filter(student => student.assignedTo === recipient), { now })
+    .map(digest => ({ ...digest, recipient })));
   const messageIds = [];
   for (const digest of digests) {
-    const suffix = digests.length > 1 ? `-parte-${digest.part}` : '';
-    const result = await mailer({ to: RECIPIENTS, from: FROM, subject: digest.subject, html: digest.html, text: digest.text,
-      tag: 'student_documents_weekly_digest', idempotencyKey: `student-documents-weekly/${digest.dateKey}${suffix}`,
+    const suffix = digest.totalParts > 1 ? `-parte-${digest.part}` : '';
+    const result = await mailer({ to: [digest.recipient], from: FROM, subject: digest.subject, html: digest.html, text: digest.text,
+      tag: 'student_documents_weekly_digest', idempotencyKey: `student-documents-weekly/${digest.dateKey}/${digest.recipient}${suffix}`,
       attachments: [{ filename: `mensajes-documentos-${digest.dateKey}${suffix}.html`, content: Buffer.from(digest.copyHtml, 'utf8').toString('base64') }], timeoutMs: 12000 });
     if (!result.sent) throw new Error(`student_documents_digest_send_failed:part_${digest.part}:${result.reason || 'unknown'}`);
     messageIds.push(result.id);

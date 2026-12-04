@@ -3,7 +3,11 @@
 Función `student-documents-weekly-digest`: viernes a las **08:00 Europe/Madrid**.
 El cron `0 6,7 * * 5` cubre CET/CEST; el handler descarta la hora UTC que no corresponde.
 
-- Destinatarios fijos: `maria@project-robin.com` y `manuel@project-robin.com`.
+- Envíos separados a `maria@project-robin.com` y `manuel@project-robin.com`.
+- Cada asesor recibe solo los alumnos cuyo `users.assigned_to` coincide con su
+  correo en Portal o Robin Jr. Se normalizan mayúsculas y espacios. La asignación
+  se consulta de nuevo en cada envío; no se usa el acceso compartido al expediente.
+  Los alumnos sin asesor o asignados a otra persona no se incluyen en estos correos.
 - Remitente de producción: `Project Robin <no-reply@project-robin.com>`.
 - Consulta Portal y Robin Jr, con los mismos grupos por carrera del portal.
 - Solo pide documentos obligatorios sin subir o rechazados. Omite los subidos,
@@ -35,8 +39,9 @@ El cuerpo del correo evita duplicar cada mensaje completo junto con su enlace
 de WhatsApp. Si la lista con los documentos visibles ocupa demasiado, se divide
 en partes numeradas de hasta 90 KB para que Gmail no recorte alumnos ni botones.
 Cada alumno permanece íntegro en una parte; el encabezado indica el total y la
-parte que se está viendo. Cada parte adjunta sus mensajes completos y usa una
-clave de idempotencia propia. La vista previa comprueba el tamaño y que cada
+parte que se está viendo. Cada parte adjunta solo los mensajes de ese asesor
+y usa una clave de idempotencia por fecha, asesor y parte. La vista previa
+comprueba el tamaño y que cada
 enlace conserve íntegro su mensaje, incluidos acentos, saltos de línea,
 porcentajes y emojis.
 
@@ -47,8 +52,8 @@ entorno de **Admin** (`ADMIN__STUDENT_DOCUMENTS_DIGEST_ENABLED` en el sitio
 unificado de Netlify). El export `scheduleEnabledEnv` usa el control de tareas
 del monorepo. La activación está autorizada; al cambiar la variable hay que
 desplegar de nuevo. Para detener el envío, establecerla en `false` y desplegar.
-La clave de idempotencia de Resend por fecha de Madrid evita duplicados durante
-los reintentos del proveedor. Activar la tarea no envía un correo inmediato.
+La clave de idempotencia de Resend por fecha de Madrid, asesor y parte evita
+duplicados durante los reintentos. Activar la tarea no envía un correo inmediato.
 
 ## Vista previa sin enviar
 
@@ -61,8 +66,9 @@ node site/generate-config.mjs --check
 ```
 
 La vista previa solo lee datos y guarda `correo-prueba.html` y
-`mensajes-para-copiar.html` en `.netlify/student-documents-digest-preview/`,
-además de los correos y adjuntos `*-parte-N.html` que se enviarían. Los archivos
+`mensajes-para-copiar.html` en las carpetas `maria/` y `manuel/` de
+`.netlify/student-documents-digest-preview/`, junto con los correos y adjuntos
+`*-parte-N.html` que recibiría cada uno. `resumen.json` recoge el reparto. Los archivos
 completos sin numerar son para inspección local, no para el envío si exceden el
 límite. Se guardan con permisos privados y fuera de Git. La prueba se envía solo
 a Manuel desde Gmail, sin llamar al remitente de producción ni activar el cron.

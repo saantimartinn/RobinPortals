@@ -1,8 +1,8 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { buildStudentMessages, renderDigest, renderDigestParts, isMadridFridayEight, sendStudentDocumentsDigest, RECIPIENTS, FROM } = require('../lib/student-documents-digest');
+const { buildStudentMessages, collectStudentMessages, renderDigest, renderDigestParts, isMadridFridayEight, sendStudentDocumentsDigest, RECIPIENTS, FROM } = require('../lib/student-documents-digest');
 
-const user = { id: 'student', nombre: 'Ana', apellidos: 'Pérez', role: 'client', email: 'ana@example.com' };
+const user = { id: 'student', nombre: 'Ana', apellidos: 'Pérez', role: 'client', email: 'ana@example.com', assigned_to: 'maria@project-robin.com' };
 const careerA = { id: 'a', name: 'Engineering', university: 'Delft', required_docs: [{ name: 'Pasaporte', required: true }, { name: 'CV', required: true }, { name: 'Entrevista', type: 'event' }] };
 const careerB = { id: 'b', name: 'Business', university: 'Tilburg', required_docs: [{ name: 'Pasaporte', required: true }, { name: 'CV', required: true }] };
 const document = (id, name, extra = {}) => ({ id, name, user_id: 'student', career_template_id: 'a', source: 'career_template', required: true, status: 'required', file_path: null, ...extra });
@@ -116,18 +116,67 @@ test('email previews the exact documents by career before WhatsApp without repea
   assert.equal(new URL(href).searchParams.get('text'), students[0].message);
 });
 
-test('production email is only to the two requested advisors and uses Robin no-reply with retry deduplication', async () => {
+test('each advisor receives only their assigned students in the email, text and attachment', async () => {
   const student = (await buildStudentMessages(input([document('passport', 'Pasaporte')])))[0];
-  let sent;
-  const result = await sendStudentDocumentsDigest({ now: new Date('2026-12-04T07:00:00Z'), collect: async () => [student], mailer: async args => { sent = args; return { sent: true, id: 'mail-id' }; } });
-  assert.deepEqual(sent.to, ['maria@project-robin.com', 'manuel@project-robin.com']);
-  assert.deepEqual(sent.to, RECIPIENTS);
-  assert.equal(sent.from, FROM);
-  assert.equal(sent.idempotencyKey, 'student-documents-weekly/2026-12-04');
-  assert.equal(sent.attachments.length, 1);
-  assert(Buffer.from(sent.attachments[0].content, 'base64').toString('utf8').includes('Copiar mensaje'));
-  assert.equal(result.messageId, 'mail-id');
+  const manualStudent = { ...student, name: 'Alumno Manuel', message: 'Mensaje exclusivo Manuel', assignedTo: 'manuel@project-robin.com' };
+  const mariaStudent = { ...student, name: 'Alumna María', message: 'Mensaje exclusivo María' };
+  const calls = [];
+  const result = await sendStudentDocumentsDigest({ now: new Date('2026-12-04T07:00:00Z'),
+    collect: async () => [mariaStudent, manualStudent,
+      { ...student, name: 'Sin asesor', message: 'No asignado', assignedTo: '' },
+      { ...student, name: 'Otro asesor', message: 'Mensaje de otro asesor', assignedTo: 'otro@project-robin.com' }],
+    mailer: async args => { calls.push(args); return { sent: true, id: `mail-${calls.length}` }; } });
+  assert.equal(calls.length, 2);
+  assert.equal(result.studentCount, 2);
+  assert.equal(result.documentCount, 2);
+  for (const [index, sent] of calls.entries()) {
+    assert.deepEqual(sent.to, [RECIPIENTS[index]]);
+    assert.equal(sent.cc, undefined);
+    assert.equal(sent.bcc, undefined);
+    assert.equal(sent.from, FROM);
+    assert.equal(sent.idempotencyKey, `student-documents-weekly/2026-12-04/${RECIPIENTS[index]}`);
+    assert.equal(sent.attachments.length, 1);
+    const own = index === 0 ? mariaStudent : manualStudent;
+    const other = index === 0 ? manualStudent : mariaStudent;
+    const attachment = Buffer.from(sent.attachments[0].content, 'base64').toString('utf8');
+    assert(attachment.includes('Copiar mensaje'));
+    for (const content of [sent.html, sent.text, attachment]) {
+      assert(content.includes(own.name));
+      assert(!content.includes(other.name));
+      assert(!content.includes(other.message));
+      assert(!content.includes('Sin asesor'));
+      assert(!content.includes('Otro asesor'));
+    }
+    const href = sent.html.match(/href="(https:\/\/api\.whatsapp\.com\/send\/[^\"]+)"/)[1].replace(/&amp;/g, '&');
+    assert.equal(new URL(href).searchParams.get('text'), own.message);
+  }
+  assert.deepEqual(result.messageIds, ['mail-1', 'mail-2']);
   await assert.rejects(sendStudentDocumentsDigest({ collect: async () => [], mailer: async () => ({ sent: false, reason: 'no_provider' }) }), /no_provider/);
+});
+
+test('both portals read the current advisor assignment and normalize its email', async () => {
+  function database(assignedTo) {
+    const rows = { users: [{ ...user, assigned_to: assignedTo }], documents: [document('passport', 'Pasaporte')], client_careers: [], career_templates: [] };
+    return { from(table) { return { select(columns) {
+      if (table === 'users') assert(columns.split(',').includes('assigned_to'));
+      return { order() { return this; }, range() { return this; }, abortSignal() { return Promise.resolve({ data: rows[table] || [], error: null }); } };
+    } }; } };
+  }
+  const students = await collectStudentMessages({ portalDb: database(' MARIA@project-robin.com '), juniorDb: database('MANUEL@project-robin.com'), crmDb: database(null) });
+  assert.deepEqual(students.map(student => [student.portal, student.assignedTo]).sort(), [
+    ['portal', 'maria@project-robin.com'], ['robinjr', 'manuel@project-robin.com'],
+  ]);
+});
+
+test('an advisor without pending students gets an empty report instead of another advisor’s students', async () => {
+  const student = (await buildStudentMessages(input([document('passport', 'Pasaporte')])))[0];
+  const calls = [];
+  await sendStudentDocumentsDigest({ collect: async () => [student], mailer: async args => { calls.push(args); return { sent: true, id: 'mail' }; } });
+  const manuel = calls.find(call => call.to[0] === 'manuel@project-robin.com');
+  assert(manuel.subject.includes('0 alumnos'));
+  assert(manuel.html.includes('¡Todo al día!'));
+  assert(!manuel.html.includes(student.name));
+  assert(!manuel.text.includes(student.message));
 });
 
 test('long document previews split at student boundaries without losing names, documents or message text', () => {
@@ -151,7 +200,7 @@ test('long document previews split at student boundaries without losing names, d
 });
 
 test('multipart delivery numbers the emails and gives every part its own deduplication key', async () => {
-  const students = Array.from({ length: 8 }, (_, index) => ({ name: `Alumno ${index}`, portal: 'portal', pendingCount: 1,
+  const students = Array.from({ length: 16 }, (_, index) => ({ name: `Alumno ${index}`, portal: index % 2 ? 'robinjr' : 'portal', assignedTo: RECIPIENTS[index % 2], pendingCount: 1,
     groups: [{ label: 'Engineering', documents: [{ name: 'Pasaporte' }] }], message: 'Pendiente '.repeat(1800) }));
   const calls = [];
   const result = await sendStudentDocumentsDigest({ now: new Date('2026-12-04T07:00:00Z'), collect: async () => students,
@@ -161,9 +210,17 @@ test('multipart delivery numbers the emails and gives every part its own dedupli
   assert.equal(result.parts, calls.length);
   assert.equal(result.messageIds.length, calls.length);
   assert.equal(new Set(calls.map(c => c.idempotencyKey)).size, calls.length);
-  assert(calls.every((c, i) => c.idempotencyKey.endsWith(`-parte-${i + 1}`)));
+  for (const recipient of RECIPIENTS) {
+    const parts = calls.filter(call => call.to[0] === recipient);
+    assert(parts.length > 1);
+    assert(parts.every((call, index) => call.idempotencyKey.endsWith(`${recipient}-parte-${index + 1}`)));
+    for (const student of students) {
+      const appearances = parts.filter(call => call.html.includes(`<h2>${student.name}</h2>`)).length;
+      assert.equal(appearances, student.assignedTo === recipient ? 1 : 0);
+    }
+  }
   assert(calls.every(c => Buffer.byteLength(c.html) <= 90000));
-  assert(calls.every(c => JSON.stringify(c.to) === JSON.stringify(RECIPIENTS) && c.from === FROM));
+  assert(calls.every(c => c.to.length === 1 && RECIPIENTS.includes(c.to[0]) && c.from === FROM));
 });
 
 test('scheduled handler cannot be invoked through an ordinary HTTP request and is disabled by default', async () => {
