@@ -46,7 +46,10 @@ exports.handler = async (event) => {
         has_template: !!template_path,
       };
     });
-    return json({ documents: minimal });
+    const { data: events, error: eventsError } = await sb.from('student_events').select('id,user_id,name,deadline,created_at')
+      .eq('user_id', target_uid).order('deadline');
+    if (eventsError) throw eventsError;
+    return json({ documents: minimal, events: events || [] });
   } catch (e) {
     return serverError(e);
   }

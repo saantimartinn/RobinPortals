@@ -1,12 +1,12 @@
 import { getLocale, t, useLocale } from "../../../../../../packages/i18n/react.jsx";
 // Portal view or navigation module for career requirements timeline; the application shell owns session state.
 import React from "react";
-import { CalendarDays, FileText, Flag } from "lucide-react";
+import { CalendarDays, FileText, Flag, Trash2 } from "lucide-react";
 import { Badge, Card, CardContent, CardHeader } from "../../ui.jsx";
 import { GOLD, NAVY } from "../../theme.js";
 
-export function careerTimelineItems(careers = []) {
-  return careers.flatMap((career) => (career.required_docs || []).map((requirement, index) => ({
+export function careerTimelineItems(careers = [], events = []) {
+  return [...careers.flatMap((career) => (career.required_docs || []).map((requirement, index) => ({
     ...requirement,
     id: requirement.id || `${career.id || 'career'}-${index}`,
     type: requirement.type === "event" ? "event" : "document",
@@ -14,7 +14,7 @@ export function careerTimelineItems(careers = []) {
     careerId: career.id,
     careerName: career.name,
     university: career.university,
-  }))).sort((a, b) => {
+  }))), ...events.map(event => ({ ...event, type: 'event', independent: true, careerName: 'Independiente' }))].sort((a, b) => {
     if (a.deadline && b.deadline) return a.deadline.localeCompare(b.deadline);
     if (a.deadline) return -1;
     if (b.deadline) return 1;
@@ -29,12 +29,12 @@ function formatDeadline(value) {
   });
 }
 
-export function CareerRequirementsTimeline({ careers = [], title = "Timeline de requerimientos" }) {
+export function CareerRequirementsTimeline({ careers = [], events = [], eventsOnly = false, title = "Timeline de requerimientos", onDeleteEvent, deletingId }) {
   useLocale();
-  const items = careerTimelineItems(careers);
+  const items = careerTimelineItems(careers, events).filter(item => !eventsOnly || item.type === 'event');
   return (
     <Card>
-      <CardHeader title={t(title)} subtitle={t("Documentos y fechas clave de tus carreras, ordenados por deadline")} icon={CalendarDays} />
+      <CardHeader title={t(title)} subtitle={t(eventsOnly ? "Eventos de tus carreras e independientes, ordenados por fecha" : "Documentos y fechas clave de tus carreras, ordenados por deadline")} icon={CalendarDays} />
       <CardContent>
         {items.length === 0 ? (
           <div className="text-sm text-slate-400 text-center py-8">{t("Todavía no hay requerimientos asignados.")}</div>
@@ -60,6 +60,7 @@ export function CareerRequirementsTimeline({ careers = [], title = "Timeline de 
                     <div className={`mt-2 text-xs font-semibold ${item.deadline || item.no_deadline ? "text-slate-700" : "text-amber-600"}`}>
                       <CalendarDays className="inline h-3.5 w-3.5 mr-1.5 -mt-0.5" />{item.no_deadline ? t("Sin deadline") : formatDeadline(item.deadline)}
                     </div>
+                    {item.independent && onDeleteEvent && <button type="button" onClick={() => onDeleteEvent(item)} disabled={deletingId === item.id} className="mt-2 inline-flex items-center gap-1 text-xs text-rose-600 disabled:opacity-50" aria-label={`Eliminar evento ${item.name}`}><Trash2 size={13} />Eliminar evento</button>}
                   </div>
                 </div>
               );

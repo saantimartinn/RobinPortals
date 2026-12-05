@@ -2,8 +2,82 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { dniExtract } from '../portal-source/src/api.js';
-import { buildDefaultDocs, countRequiredDocumentsToUpload, groupStudentDocumentsByCareer, statusLabel } from '../portal-source/src/application/documents/document-utils.js';
+import { buildDefaultDocs, countRequiredDocumentsToUpload, groupStudentDocumentsByCareer, statusLabel, universityKey } from '../portal-source/src/application/documents/document-utils.js';
 import { isAdminUser } from '../portal-source/src/session.js';
+import { careerRequirementsForUniversity, groupCareersByUniversity, mergeCareerRequirements, universityName, universityOptions, universityRequirements } from '../portal-source/src/application/careers/universities.js';
+
+test('el selector reúne universidades del catálogo y la biblioteca, sin duplicar variantes', () => {
+  const options = universityOptions([
+    { university: 'TU/e' }, { university: 'Delft Univeristy' }, { university: 'Groningen University' },
+    { university: 'Universidad nueva' }, { university: ' universidad NUEVA ' },
+  ], 'Universidad añadida');
+  assert.ok(options.includes('Eindhoven University of Technology'));
+  assert.ok(options.includes('Delft University of Technology'));
+  assert.ok(options.includes('Leiden University'));
+  assert.ok(options.includes('Universidad añadida'));
+  assert.equal(options.filter(name => /universidad nueva/i.test(name)).length, 1);
+  assert.equal(options.includes('TU/e'), false);
+  assert.equal(universityName('UM'), 'Maastricht University');
+  assert.ok(universityOptions([{ university: 'Universidad nueva' }], 'UNIVERSIDAD NUEVA').includes('UNIVERSIDAD NUEVA'));
+  assert.notEqual(universityKey('Vrije Universiteit Amsterdam'), universityKey('University of Amsterdam'));
+  assert.equal(buildDefaultDocs('grado', 'Vrije Universiteit Amsterdam').some(doc => doc.name === 'Certificado PAU del colegio'), false);
+});
+
+test('agrupa carreras con variantes de universidad sin confundir UvA y Vrije ni perder carreras', () => {
+  const careers = [
+    { id: 'b', name: 'Business', university: 'Erasmus Rotterdam' },
+    { id: 'a', name: 'Analytics', university: 'Erasmus University' },
+    { id: 'uva', name: 'Economics', university: 'University of Amsterdam' },
+    { id: 'vu', name: 'Economics', university: 'Vrije University' },
+    { id: 'empty', name: 'Pendiente', university: '' },
+  ];
+  const original = structuredClone(careers);
+  const groups = groupCareersByUniversity(careers);
+  assert.deepEqual(groups.map(([name, rows]) => [name, rows.map(row => row.id)]), [
+    ['Erasmus University Rotterdam', ['a', 'b']], ['University of Amsterdam', ['uva']],
+    ['Vrije Universiteit Amsterdam', ['vu']], ['', ['empty']],
+  ]);
+  assert.deepEqual(careers, original);
+});
+
+test('carga documentos y eventos propios guardados con los comunes, respetando cambios particulares de carreras existentes', () => {
+  const templates = [{ name: 'Universidad nueva', required_docs: [
+    { id: 'uni-doc', name: 'Formulario propio', type: 'document', no_deadline: true },
+    { id: 'uni-event', name: 'Entrevista', type: 'event', deadline: '2027-03-01' },
+    { id: 'uni-cv', name: 'CV', type: 'document', no_deadline: true },
+  ] }];
+  const docs = careerRequirementsForUniversity('grado', 'Universidad nueva', [], templates);
+  assert.equal(docs.filter(item => item.name === 'CV').length, 1);
+  assert.ok(docs.some(item => item.name === 'DNI (parte frontal)'));
+  assert.equal(docs.find(item => item.name === 'Entrevista').deadline, '2027-03-01');
+  assert.equal(docs.find(item => item.name === 'Formulario propio').no_deadline, true);
+  const existing = [{ id: 'career-doc', name: 'Formulario propio', type: 'document', deadline: '2027-05-01', no_deadline: false }, { id: 'specific', name: 'Requisito de esta carrera', no_deadline: true }];
+  const merged = mergeCareerRequirements(existing, universityRequirements('Universidad nueva', [], templates));
+  assert.equal(merged.find(item => item.name === 'Formulario propio').id, 'career-doc');
+  assert.equal(merged.find(item => item.name === 'Formulario propio').deadline, '2027-05-01');
+  assert.ok(merged.some(item => item.name === 'Requisito de esta carrera'));
+  assert.equal(merged.filter(item => item.name === 'Formulario propio').length, 1);
+});
+
+test('una plantilla universitaria guardada sustituye los predeterminados propios y conserva los comunes', () => {
+  const templates = [{ name: 'University of Amsterdam', required_docs: [{ name: 'Requisito actualizado', no_deadline: true }] }];
+  const docs = careerRequirementsForUniversity('grado', 'UvA', [], templates);
+  assert.ok(docs.some(item => item.name === 'DNI (parte frontal)'));
+  assert.ok(docs.some(item => item.name === 'Requisito actualizado'));
+  assert.equal(docs.some(item => item.name === 'Certificado PAU del colegio'), false);
+});
+
+test('una carrera nueva hereda también la fecha y plantilla de un documento común configurado para esa universidad', () => {
+  const templates = [{ name: 'Universidad nueva', required_docs: [
+    { id: 'uni-cv', type: 'document', name: 'CV', deadline: '2027-01-15', template_path: 'career-templates/cv.pdf' },
+  ] }];
+  const docs = careerRequirementsForUniversity('grado', 'Universidad nueva', [], templates);
+  const cv = docs.find(item => item.name === 'CV');
+  assert.equal(docs.filter(item => item.name === 'CV').length, 1);
+  assert.equal(cv.deadline, '2027-01-15');
+  assert.equal(cv.template_path, 'career-templates/cv.pdf');
+  assert.equal(cv.no_deadline, false);
+});
 
 test('los documentos por defecto conservan grado y máster separados', () => {
   const degree = buildDefaultDocs('grado');

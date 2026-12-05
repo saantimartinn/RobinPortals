@@ -59,7 +59,7 @@ exports.handler = async (event) => {
     }
 
     const nowIso = new Date().toISOString();
-    const { error: updateError } = await sb.from('documents').update({
+    let update = sb.from('documents').update({
       file_path,
       file_filename: descriptor.filename,
       file_mime: descriptor.contentType,
@@ -67,10 +67,15 @@ exports.handler = async (event) => {
       uploaded_at: nowIso,
       uploaded_by: isAdmin ? 'admin' : 'client',
       rejection_reason: null,
+      validated_at: null,
+      validated_by: null,
     }).eq('id', doc.id);
-    if (updateError) {
-      await storage.removeObject(sb, file_path);
-      throw updateError;
+    update = doc.file_path ? update.eq('file_path', doc.file_path) : update.is('file_path', null);
+    const { data: updated, error: updateError } = await update.select('id').maybeSingle();
+    if (updateError || !updated) {
+      if (file_path !== doc.file_path) await storage.removeObject(sb, file_path);
+      if (updateError) throw updateError;
+      return json({ error: 'document_changed' }, { statusCode: 409 });
     }
     if (doc.file_path && doc.file_path !== file_path) {
       await storage.removeObject(sb, doc.file_path);

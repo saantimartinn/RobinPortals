@@ -41,6 +41,26 @@ function memoryDatabase(seed={}){
       }).then(resolve,reject);},
     };return q;
   },async rpc(name,body){
+    if(name==='append_university_requirement'){
+      const {p_university:uni,p_careers:careers,p_documents:documents}=body;
+      const current=(tables.university_templates||=[]).find(row=>row.name_key===uni.name_key);
+      const conflict=()=>({data:null,error:{code:'40001',message:'edit_conflict'}});
+      if(current?(current.id!==uni.id||current.updated_at!==uni.expected_updated_at):!!uni.id)return conflict();
+      for(const career of careers){
+        const row=(tables.career_templates||[]).find(row=>row.id===career.id);
+        if(!row||JSON.stringify(row.required_docs)!==JSON.stringify(career.expected_docs)||row.name!==career.expected_name||row.university!==career.expected_university)return conflict();
+      }
+      for(const career of careers)tables.career_templates.find(row=>row.id===career.id).required_docs=structuredClone(career.required_docs);
+      const patch={name:uni.name,name_key:uni.name_key,required_docs:structuredClone(uni.required_docs),updated_at:new Date().toISOString()};
+      const saved=current||{id:randomUUID(),created_by:uni.created_by};
+      Object.assign(saved,patch);if(!current)tables.university_templates.push(saved);
+      const inserted=[];
+      for(const doc of documents){
+        const exists=(tables.documents||=[]).some(row=>row.user_id===doc.user_id&&row.name.trim().toLowerCase()===doc.name.trim().toLowerCase());
+        if(!exists){const row={id:randomUUID(),created_at:new Date().toISOString(),status:'required',source:'career_template',...structuredClone(doc)};tables.documents.push(row);inserted.push(row);}
+      }
+      return {data:{university_id:saved.id,careers_updated:careers.length,documents_created:inserted.length,used_template_paths:inserted.map(row=>row.template_path).filter(Boolean)},error:null};
+    }
     if(name==='require_admin_tutorial'){
       for(const portal of body.p_portals){
         const row=(tables.admin_tutorials||=[]).find(item=>item.admin_id===body.p_admin_id&&item.portal===portal);

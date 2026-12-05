@@ -47,9 +47,11 @@ exports.handler = async (event) => {
       && !(previousTemplate?.required_docs || []).some(previous => previous.template_path === item.template_path));
     const libraryPaths = new Set();
     if (needsLibraryAttachments) {
-      const { data: library, error: libraryError } = await sb.from('career_templates').select('required_docs');
-      if (libraryError) throw libraryError;
-      for (const template of library || []) for (const item of template.required_docs || []) if (item.template_path) libraryPaths.add(item.template_path);
+      for (const table of ['career_templates', 'university_templates']) {
+        const { data: library, error: libraryError } = await sb.from(table).select('required_docs');
+        if (libraryError) throw libraryError;
+        for (const template of library || []) for (const item of template.required_docs || []) if (item.template_path) libraryPaths.add(item.template_path);
+      }
     }
     for (const [i, raw] of rawRequirements.entries()) {
       const doc = normalizeCareerRequirement(raw, { university, careerName: name });

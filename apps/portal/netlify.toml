@@ -175,6 +175,10 @@
   to = "/.netlify/functions/documents-upload"
   status = 200
 [[redirects]]
+  from = "/api/documents/remove-file"
+  to = "/.netlify/functions/documents-remove-file"
+  status = 200
+[[redirects]]
   from = "/api/documents/get"
   to = "/.netlify/functions/documents-get"
   status = 200
@@ -275,6 +279,10 @@
 [[redirects]]
   from = "/api/admin/client-folders"
   to = "/.netlify/functions/admin-client-folders"
+  status = 200
+[[redirects]]
+  from = "/api/admin/universities"
+  to = "/.netlify/functions/admin-universities"
   status = 200
 [[redirects]]
   from = "/api/admin/clients/assign"

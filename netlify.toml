@@ -282,6 +282,11 @@ to = "/.netlify/functions/portal-documents-upload"
 status = 200
 
 [[redirects]]
+from = "/portal/api/documents/remove-file"
+to = "/.netlify/functions/portal-documents-remove-file"
+status = 200
+
+[[redirects]]
 from = "/portal/api/documents/get"
 to = "/.netlify/functions/portal-documents-get"
 status = 200
@@ -404,6 +409,11 @@ status = 200
 [[redirects]]
 from = "/portal/api/admin/client-folders"
 to = "/.netlify/functions/portal-admin-client-folders"
+status = 200
+
+[[redirects]]
+from = "/portal/api/admin/universities"
+to = "/.netlify/functions/portal-admin-universities"
 status = 200
 
 [[redirects]]

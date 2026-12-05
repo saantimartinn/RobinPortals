@@ -2,7 +2,7 @@ import { getLocale, t, useLocale } from "../../../../../packages/i18n/react.jsx"
 // Portal view or navigation module for client sections; the application shell owns session state.
 import React, { useEffect, useState } from "react";
 import "../../../../../packages/student-documents/documents.css";
-import { BookOpen, CalendarDays, CheckCircle2, ChevronDown, CreditCard, Download, Eye, FileText, Loader2, Shield, UploadCloud } from "lucide-react";
+import { BookOpen, CalendarDays, CheckCircle2, ChevronDown, CreditCard, Download, Eye, FileText, Loader2, Shield, Trash2, UploadCloud } from "lucide-react";
 import { Badge, Btn, Card, CardContent, CardHeader } from "../ui.jsx";
 import { SOFT, GOLD, NAVY } from "../theme.js";
 import { eur, PaymentStatusBadge, paymentTitle } from "./payments/payment-utils.jsx";
@@ -12,7 +12,7 @@ import { CareerRequirementsTimeline } from "./careers/CareerRequirementsTimeline
 import { portalApiUrl } from "../api/core.js";
 import {
   paymentsList, paymentsCheckout, careersListMine,
-  documentsList, documentsGet, documentsUpload,
+  documentsList, documentsGet, documentsUpload, documentsRemoveFile,
 } from "../api.js";
 
 export function PagosCliente() {
@@ -180,12 +180,13 @@ export function CarrerasCliente() {
 export function DocumentosCliente() {
   useLocale();
   const [docs, setDocs] = useState([]);
+  const [events, setEvents] = useState([]);
   const [expandedGroups, setExpandedGroups] = useState({});
   const [careers, setCareers] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [careerError, setCareerError] = useState("");
-  const [uploadingId, setUploadingId] = useState(null);
+  const [fileAction, setFileAction] = useState(null);
 
   async function refresh() {
     setLoading(true); setError("");
@@ -193,6 +194,7 @@ export function DocumentosCliente() {
       const [documentsResult, careersResult] = await Promise.allSettled([documentsList(), careersListMine()]);
       if (documentsResult.status === "rejected") throw documentsResult.reason;
       setDocs(documentsResult.value.documents || []);
+      setEvents(documentsResult.value.events || []);
       if (careersResult.status === "fulfilled") {
         setCareers(careersResult.value.careers || []);
         setCareerError("");
@@ -205,13 +207,28 @@ export function DocumentosCliente() {
   useEffect(() => { refresh(); }, []);
 
   async function upload(doc, file) {
-    if (!file) return;
-    setUploadingId(doc.id); setError("");
+    if (!file || fileAction) return;
+    setFileAction({ id: doc.id, type: 'upload' }); setError("");
     try {
       await documentsUpload(doc.id, file);
       await refresh();
-    } catch (e) { setError(e.message || "Error al subir."); }
-    finally { setUploadingId(null); }
+    } catch (e) {
+      if (e.status === 409) await refresh();
+      setError(e.status === 409 ? "El archivo ha cambiado. Revisa la entrega actual y vuelve a intentarlo." : e.message || "Error al subir.");
+    }
+    finally { setFileAction(null); }
+  }
+  async function removeFile(doc) {
+    if (fileAction || !window.confirm(t("¿Borrar el archivo de «{0}»? El requisito y su plantilla se conservarán y podrás subir otro archivo.", [doc.name]))) return;
+    setFileAction({ id: doc.id, type: 'remove' }); setError("");
+    try {
+      await documentsRemoveFile(doc.id, doc.uploaded_at);
+      await refresh();
+    } catch (e) {
+      if (e.status === 409) await refresh();
+      setError(e.status === 409 ? "El archivo ha cambiado. Revisa la entrega actual y vuelve a intentarlo." : "No se pudo borrar el archivo. Vuelve a intentarlo.");
+    }
+    finally { setFileAction(null); }
   }
   async function downloadTemplate(doc) {
     const full = await documentsGet(doc.id);
@@ -256,6 +273,7 @@ export function DocumentosCliente() {
               {d.uploaded_at && t(" · subido {0}", [new Date(d.uploaded_at).toLocaleDateString(getLocale())])}
               {d.rejection_reason && ` · ${d.rejection_reason}`}
             </div>
+            {d.has_file && d.file_filename && <p className="mt-1 break-words text-xs text-slate-600">{t("Archivo: {0}", [d.file_filename])}</p>}
             {careerNames.length > 0 && (
               <div className="mt-2 flex flex-wrap items-center gap-1 text-xs text-slate-600">
                 <span className="font-semibold">{t("Carreras:")}</span>
@@ -270,18 +288,19 @@ export function DocumentosCliente() {
             <Btn variant="secondary" size="sm" onClick={() => downloadTemplate(d)}>
               <Download className="h-3.5 w-3.5" />{t(" Plantilla")}</Btn>
           )}
-          {(d.status === "required" || d.status === "rejected") && (
+          <input id={inputId} type="file" className="hidden" aria-label={t("Subir archivo para {0}", [d.name])} disabled={!!fileAction} onChange={(e) => { const f = e.target.files?.[0]; if (f) upload(d, f); e.target.value = ""; }} />
+          <Btn size="sm" disabled={!!fileAction} onClick={() => document.getElementById(inputId)?.click()}>
+            {fileAction?.id === d.id && fileAction.type === 'upload' ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <UploadCloud className="h-3.5 w-3.5" />}{t(d.has_file ? "Sustituir archivo" : "Subir")}</Btn>
+          {d.has_file && (
             <>
-              <input id={inputId} type="file" className="hidden" onChange={(e) => { const f = e.target.files?.[0]; if (f) upload(d, f); e.target.value = ""; }} />
-              <Btn size="sm" disabled={uploadingId === d.id} onClick={() => document.getElementById(inputId)?.click()}>
-                {uploadingId === d.id ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <UploadCloud className="h-3.5 w-3.5" />}{t("Subir")}</Btn>
+              <Btn variant="secondary" size="sm" disabled={fileAction?.id === d.id} onClick={() => viewMy(d)}>
+                <Eye className="h-3.5 w-3.5" />{t(" Ver mi archivo")}</Btn>
+              <Btn variant="secondary" size="sm" disabled={!!fileAction} onClick={() => removeFile(d)}>
+                {fileAction?.id === d.id && fileAction.type === 'remove' ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Trash2 className="h-3.5 w-3.5" />}{t("Borrar archivo")}</Btn>
             </>
           )}
-          {d.has_file && (
-            <Btn variant="secondary" size="sm" onClick={() => viewMy(d)}>
-              <Eye className="h-3.5 w-3.5" />{t(" Ver mi archivo")}</Btn>
-          )}
         </div>
+        {d.has_file && d.status === 'validated' && <p className="mt-2 text-xs text-slate-500">{t("Si sustituyes este archivo validado, el nuevo deberá revisarse otra vez.")}</p>}
       </div>
     );
   }
@@ -329,6 +348,7 @@ export function DocumentosCliente() {
           )}
         </CardContent>
       </Card>
+      <CareerRequirementsTimeline careers={careerError ? [] : careers} events={events} eventsOnly title="Mis eventos" />
     </div>
   );
 }

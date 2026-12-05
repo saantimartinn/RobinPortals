@@ -9,7 +9,7 @@ export async function adminCareersListAll(userId) {
   const userQuery = userId ? `&user_id=${encodeURIComponent(userId)}` : "";
   return api.get(`/api/careers?all=1${userQuery}`);
 }
-export async function adminCareersCreate(payload) {
+async function saveRequirementTemplate(url, payload) {
   const uploaded = [];
   const requiredDocs = [];
   try {
@@ -29,8 +29,11 @@ export async function adminCareersCreate(payload) {
     await Promise.all(uploaded.map(cancelDirectUpload));
     throw error;
   }
-  return api.post("/api/admin/careers", { ...payload, required_docs: requiredDocs });
+  return api.post(url, { ...payload, required_docs: requiredDocs });
 }
+export async function adminCareersCreate(payload) { return saveRequirementTemplate('/api/admin/careers', payload); }
+export async function adminUniversitiesList() { return api.get('/api/admin/universities'); }
+export async function adminUniversitySave(payload) { return saveRequirementTemplate('/api/admin/universities', payload); }
 export async function adminCareersDelete(id) { return api.post("/api/admin/careers/delete", { id }); }
 export async function adminCareersAssign(userId, careerTemplateId) {
   return api.post("/api/admin/careers/assign", { user_id: userId, career_template_id: careerTemplateId });

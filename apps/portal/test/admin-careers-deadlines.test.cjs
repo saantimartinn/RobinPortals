@@ -104,3 +104,11 @@ test('reutiliza una plantilla registrada en la biblioteca, pero rechaza rutas aj
   assert.equal(invalid.body.error,'invalid_storage_path');
   assert.equal(db.tables.career_templates.length,2);
 });
+
+test('permite reutilizar las plantillas adjuntas de los requisitos de universidad', async () => {
+  const path = 'career-templates/known/university.pdf';
+  const { save } = setup({ university_templates: [{ name: 'Universidad de ejemplo', required_docs: [{ name: 'Formulario', template_path: path }] }] });
+  const response = await save({ required_docs: [{ name: 'Formulario', no_deadline: true, template_path: path }] });
+  assert.equal(response.status, 200);
+  assert.equal(response.body.template.required_docs[0].template_path, path);
+});

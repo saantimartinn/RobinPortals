@@ -1,8 +1,8 @@
 const { canManageClient } = require('../../lib/client-access');
 /**
  * POST /api/admin/documents/add
- * Body: { user_id, name, required, deadline?, no_deadline?, template_path?, template_filename?, template_mime?, template_size? }
- * Crea una solicitud de documento custom para el alumno, opcionalmente con plantilla.
+ * Body: { user_id, name, type?, scope?, university?, required, deadline?, no_deadline?, template_*? }
+ * Añade un requisito independiente al alumno o lo propaga a las carreras de una universidad.
  */
 const { getSupabase } = require('../../lib/supabase');
 const storage = require('../../lib/storage');
@@ -12,6 +12,8 @@ const { json, methodNotAllowed, parseJsonBody, serverError, verifyOrigin } = req
 const { normalizeDeadline } = require('../../lib/career-requirements');
 const { uuid } = require('../../lib/validation');
 const { canonicalDocument } = require('../../../../packages/student-documents/document-catalogue.cjs');
+const { universityName, nameKey } = require('../../../../packages/student-documents/university-catalogue.cjs');
+const { addUniversityRequirement } = require('../../lib/university-requirement-add');
 
 exports.handler = async (event) => {
   if (event.httpMethod !== 'POST') return methodNotAllowed(['POST']);
@@ -22,13 +24,22 @@ exports.handler = async (event) => {
   if (!body) return json({ error: 'invalid_json' }, { statusCode: 400 });
   const { user_id, name, required = true, template_path, template_filename, template_mime, template_size } = body;
   if (!user_id || !String(name || '').trim()) return json({ error: 'missing_fields' }, { statusCode: 400 });
+  if (typeof name !== 'string' || name.trim().length > 500 || (body.type && !['document', 'event'].includes(body.type))) return json({ error: 'invalid_requirement' }, { statusCode: 400 });
+  const type = body.type || 'document';
+  const university = typeof body.university === 'string' ? universityName(body.university) : '';
+  if ((body.scope && !['independent', 'university'].includes(body.scope)) ||
+      (body.scope === 'university' && (!university || university.length > 180 || !nameKey(university))) ||
+      (body.scope !== 'university' && body.university) || (body.scope === 'university' && body.career_template_id)) {
+    return json({ error: 'invalid_scope' }, { statusCode: 400 });
+  }
   const careerId = body.career_template_id ? uuid(body.career_template_id) : null;
   if (body.career_template_id && !careerId) return json({ error: 'invalid_career' }, { statusCode: 400 });
-  const noDeadline = body.no_deadline === true;
+  const noDeadline = type === 'document' && body.no_deadline === true;
   const deadline = noDeadline ? null : normalizeDeadline(body.deadline);
   if ((body.no_deadline !== undefined && typeof body.no_deadline !== 'boolean') || (!deadline && !noDeadline)) {
     return json({ error: 'invalid_deadline' }, { statusCode: 400 });
   }
+  if (type === 'event' && (template_path || template_filename || template_mime || template_size)) return json({ error: 'invalid_event_template' }, { statusCode: 400 });
 
   try {
     const sb = getSupabase();
@@ -49,7 +60,8 @@ exports.handler = async (event) => {
       if (templateError) throw templateError;
       career = template;
     }
-    const canonical = canonicalDocument({ name, instructions: body.instructions }, { university: career?.university, careerName: career?.name });
+    const canonical = type === 'event' ? { name: name.trim() }
+      : canonicalDocument({ name, instructions: body.instructions }, { university: university || career?.university, careerName: career?.name });
 
     // La plantilla ya debe existir en Storage mediante una URL de subida firmada.
     if (template_path) {
@@ -61,16 +73,30 @@ exports.handler = async (event) => {
       if (!descriptor.ok) return json({ error: descriptor.error }, { statusCode: 400 });
       try {
         await storage.verifyUploadedObject(sb, template_path, {
-          keyPrefix: `${target.id}/templates/${admin.id}`,
+          keyPrefix: body.scope === 'university' ? `career-templates/${admin.id}` : `${target.id}/templates/${admin.id}`,
           contentType: descriptor.contentType,
           size: descriptor.size,
         });
       } catch (verificationError) {
-        if (storage.pathInsidePrefix(template_path, `${target.id}/templates/${admin.id}`)) {
+        if (storage.pathInsidePrefix(template_path, body.scope === 'university' ? `career-templates/${admin.id}` : `${target.id}/templates/${admin.id}`)) {
           await storage.removeObject(sb, template_path);
         }
         return json({ error: verificationError.message || 'invalid_upload' }, { statusCode: 400 });
       }
+    }
+
+    if (body.scope === 'university') {
+      const result = await addUniversityRequirement(sb, admin, university, {
+        ...canonical, type, required: !!required, deadline, no_deadline: noDeadline,
+        template_path, template_filename, template_mime,
+      });
+      return json({ ok: true, ...result });
+    }
+    if (type === 'event') {
+      const { data, error } = await sb.from('student_events').insert({ user_id: target.id,
+        name: canonical.name, deadline, created_by: admin.id }).select().single();
+      if (error) throw error;
+      return json({ ok: true, event: data, scope: 'independent' });
     }
 
     const { data, error } = await sb.from('documents').insert({
@@ -89,6 +115,8 @@ exports.handler = async (event) => {
     }
     return json({ ok: true, document: data });
   } catch (e) {
+    if (e.code === '40001') return json({ error: 'edit_conflict' }, { statusCode: 409 });
+    if (e.statusCode === 400) return json({ error: e.message }, { statusCode: 400 });
     return serverError(e);
   }
 };

@@ -9,6 +9,7 @@ const browserCjsNames = new Set([
   'contract-content.cjs',
   'product-access.cjs',
   'document-catalogue.cjs',
+  'university-catalogue.cjs',
 ]);
 
 /** Convert the legacy, server-shared Robin config modules into native browser
@@ -21,7 +22,7 @@ export function legacyCjsBrowser({ sharedDir }) {
     transform(code, id) {
       const filename = id.split('?')[0];
       const name = filename.slice(filename.lastIndexOf('/') + 1);
-      if (!browserCjsNames.has(name) || (!filename.includes('/shared/') && name !== 'document-catalogue.cjs')) return null;
+      if (!browserCjsNames.has(name) || (!filename.includes('/shared/') && !['document-catalogue.cjs', 'university-catalogue.cjs'].includes(name))) return null;
 
       let source = code;
       if (name === 'contract-content.cjs') {

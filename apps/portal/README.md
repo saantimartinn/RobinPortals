@@ -37,8 +37,13 @@ la universidad elegida; máster mantiene su lista independiente. Las plantillas
 son archivos adjuntos al requisito. Solo se reutilizan automáticamente cuando
 hay un único archivo registrado que corresponda a ese nombre y universidad.
 
-La pestaña Documentos del administrador agrupa por carrera. Una solicitud manual
-puede asignarse a una carrera del alumno o quedar en documentos generales.
+La pestaña Documentos del administrador agrupa por carrera y permite añadir
+solicitudes independientes o asociadas a una universidad.
+
+El alumno puede borrar una entrega o sustituir directamente el archivo, incluso
+si estaba validado. Se conservan el requisito, la carrera, la fecha y la plantilla;
+el archivo nuevo queda pendiente de revisión. El borrado usa
+`POST /api/documents/remove-file` y no requiere una migración adicional.
 
 Para revisar la normalización de registros existentes, desde la raíz:
 
@@ -52,6 +57,34 @@ primero `202612030001_document_instructions.sql`, desplegar el código y ejecuta
 el comando con `--apply --expect-url=https://<proyecto-portal>.supabase.co`.
 La actualización es transaccional, rechaza cambios concurrentes y conserva IDs,
 archivos, estados y fechas. Los nombres ambiguos se conservan para revisión.
+
+## Universidades y requisitos propios
+
+El selector permite guardar universidades con sus documentos y eventos en
+`university_templates`, incluso antes de crear una carrera. Aplicar
+`supabase/migrations/202612040002_create_university_templates.sql` en la base
+de Portal antes de desplegar esta función.
+
+Los requisitos se incorporan a las carreras nuevas al elegir universidad.
+Editar una universidad no actualiza carreras existentes ni documentos de
+alumnos. Cada carrera mantiene su editor y puede incorporar requisitos de
+universidad manualmente, conservando los particulares y evitando duplicados.
+
+Desde **Documentos → Añadir documento o evento**, «Independiente» lo guarda
+solo para el alumno abierto. Al desmarcarlo y seleccionar universidad, se
+añade a su plantilla y a todas sus carreras existentes. Los nuevos documentos
+se solicitan a los alumnos con esas carreras, sin duplicar solicitudes ni
+modificar archivos, estados o requisitos existentes. Los eventos aparecen en
+Documentos tanto para el asesor como para el alumno.
+
+Antes de desplegar este formulario, aplicar también
+`supabase/migrations/202612040003_add_scoped_requirements.sql` en Portal.
+Incluye `student_events` y la operación transaccional de propagación; ambas
+se usan desde el servidor con el rol de servicio.
+
+Los documentos ofrecen el día 15 de noviembre, diciembre, enero, febrero,
+marzo y abril del ciclo correspondiente, además de «Sin deadline». Las fechas
+antiguas se conservan al editar y los eventos mantienen su calendario libre.
 
 ## Apps relacionadas
 

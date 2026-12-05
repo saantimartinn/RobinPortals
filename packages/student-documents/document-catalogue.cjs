@@ -67,6 +67,7 @@ function universityKey(value) {
   const key = nameKey(value);
   if (key.includes('groningen') || key === 'rug') return 'groningen';
   if (key.includes('maastricht') || key === 'um') return 'maastricht';
+  if (key.includes('vrije') || key === 'vu' || key.startsWith('vu ')) return 'vrije';
   if (key.includes('amsterdam') || key === 'uva') return 'uva';
   if (key.includes('thuas') || key.includes('hague')) return 'thuas';
   if (key.includes('tilburg')) return 'tilburg';

@@ -14,12 +14,21 @@ exports.handler = async (event) => {
   const body = parseJsonBody(event);
   const id = body && body.id;
   if (!id) return json({ error: 'missing_id' }, { statusCode: 400 });
+  if (body.type && !['document', 'event'].includes(body.type)) return json({ error: 'invalid_type' }, { statusCode: 400 });
   try {
     const sb = getSupabase();
     const { data: admin } = await sb.from('users').select('id, email, username, role').eq('id', session.uid).single();
     if (!admin) return json({ error: 'unauthorized' }, { statusCode: 401 });
     const isAdmin = isApplicationAdmin(admin);
     if (!isAdmin) return json({ error: 'forbidden' }, { statusCode: 403 });
+    if (body.type === 'event') {
+      const { data: owner, error: ownerError } = await sb.from('student_events').select('user_id').eq('id', id).maybeSingle();
+      if (ownerError) throw ownerError;
+      if (!owner || !await canManageClient(sb, admin, owner.user_id)) return json({ error: 'client_not_assigned' }, { statusCode: 403 });
+      const { error } = await sb.from('student_events').delete().eq('id', id);
+      if (error) throw error;
+      return json({ ok: true });
+    }
     const { data: documentOwner } = await sb.from('documents').select('user_id').eq('id', id).maybeSingle();
     if (!documentOwner || !await canManageClient(sb, admin, documentOwner.user_id)) return json({ error: 'client_not_assigned' }, { statusCode: 403 });
     // Recuperamos las rutas para limpiar Storage tras borrar la fila.

@@ -6,6 +6,9 @@ import { cancelDirectUpload, uploadFileDirect } from "./uploads.js";
 // ----- DOCUMENTOS -----
 export async function documentsList() { return api.get("/api/documents"); }
 export async function documentsGet(id) { return api.get("/api/documents/get?id=" + encodeURIComponent(id)); }
+export async function documentsRemoveFile(id, uploadedAt) {
+  return api.post('/api/documents/remove-file', { id, uploaded_at: uploadedAt || null });
+}
 export async function documentsUpload(documentId, file) {
   const upload = await uploadFileDirect(file, { purpose: "document", document_id: documentId });
   return api.post("/api/documents/upload", {
@@ -23,7 +26,7 @@ export async function adminDocumentsReview(id, decision, reason) {
 export async function adminDocumentsAdd(payload, templateFile) {
   if (!templateFile) return api.post("/api/admin/documents/add", payload);
   const upload = await uploadFileDirect(templateFile, {
-    purpose: "document_template",
+    purpose: payload.scope === 'university' ? 'career_template' : "document_template",
     user_id: payload.user_id,
   });
   return api.post("/api/admin/documents/add", {
@@ -34,5 +37,5 @@ export async function adminDocumentsAdd(payload, templateFile) {
     template_size: upload.size,
   });
 }
-export async function adminDocumentsDelete(id) { return api.post("/api/admin/documents/delete", { id }); }
+export async function adminDocumentsDelete(id, type = 'document') { return api.post("/api/admin/documents/delete", { id, type }); }
 
