@@ -102,7 +102,7 @@ exports.handler = async (event) => {
       if (!inputs.length) return json({ error: 'leads_required' }, { statusCode: 400 });
       if (isGroup && body.leads.length > 200) return json({ error: 'too_many_leads' }, { statusCode: 400 });
       const areas = new Set(['Concreto', 'Psycology', 'Engineering', 'Health', 'International studies', 'Business', 'chemistry']);
-      const leadTypes = new Set(['General', 'Delft', 'Llegada', 'Mentoría', 'LATAM', 'ESPECIAL']);
+      const leadTypes = new Set(['General', 'Delft', 'Llegada', 'Mentoría', 'LATAM', 'ESPECIAL', 'Robin JR']);
       const lifecycles = new Set(['LOST 25-26', 'LOST', '26-27', 'INSIDE', '28-29', '27-28', 'año que viene', '25-26']);
       const taskStatuses = new Set(['Sin empezar', 'En progreso', 'Listo']);
       const allowedSources = new Set(['organic', 'organic_social', 'referral', 'other', 'schools', 'website', 'meta']);

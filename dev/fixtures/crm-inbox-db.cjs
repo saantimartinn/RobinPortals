@@ -21,6 +21,7 @@ async function createCrmInboxDatabase(){
       'admin-migrations/202610190003_add_crm_leads_display_id.sql',
       'admin-migrations/202611040001_add_crm_lead_messages.sql',
       'admin-migrations/202612010001_return_crm_leads_to_inbox.sql',
+      'admin-migrations/202612040001_add_robin_jr_lead_type.sql',
     ]){
       const sql=readFileSync(resolve(root,'apps/admin/supabase',file),'utf8').replace(/create extension if not exists pgcrypto;/g,'');
       await db.exec(sql);

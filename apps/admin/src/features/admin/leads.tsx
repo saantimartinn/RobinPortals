@@ -395,7 +395,7 @@ export const leadCampaignLabel = (campaign?: string) => {
   return value && value.toLowerCase() !== "pendiente de identificar" ? value : "Sin campaña identificada";
 };
 
-export const leadCategories: LeadCategory[] = ["delft", "Llegada", "Mentoría", "General", "LATAM", "ESPECIAL"];
+export const leadCategories: LeadCategory[] = ["delft", "Llegada", "Mentoría", "General", "LATAM", "ESPECIAL", "Robin JR"];
 
 export function leadContactAgeTone(days: number | null) {
   if (days == null || days < 1) return "neutral";

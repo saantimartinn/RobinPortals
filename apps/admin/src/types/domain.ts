@@ -1,6 +1,6 @@
 // Shared TypeScript shapes for data passed between admin views and API clients.
 export type LeadStatus="Nuevo"|"Contactado"|"Reunión"|"Propuesta"|"Cliente";
-export type LeadCategory="delft"|"Llegada"|"Mentoría"|"General"|"LATAM"|"ESPECIAL";
+export type LeadCategory="delft"|"Llegada"|"Mentoría"|"General"|"LATAM"|"ESPECIAL"|"Robin JR";
 export type CrmStage="Por contactar"|"Contactado"|"Propuesta enviada"|"Llamada programada"|"Llamada tenida"|"En espera"|"Cliente"|"Lost";
 export type LostReason="price"|"more_destinations"|"competition"|"other";
 export type LeadContactRole="madre"|"padre"|"hijo"|"hija";
