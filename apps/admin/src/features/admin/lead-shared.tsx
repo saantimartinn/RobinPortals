@@ -3,7 +3,7 @@ import type { Contact } from "@/types/domain";
 
 export type InboxView = "all" | "España" | "Portugal" | "recomendador" | "eventos" | "reservas" | "lost";
 export type LostLeadSection = "future" | "definitive" | "overdue";
-export type EventLeadSection = "lisboa" | "canarias" | "valencia" | "webinar-21-11" | "webinar-19-12";
+export type EventLeadSection = "lisboa" | "canarias" | "valencia" | "webinar-21-11" | "webinar-19-12" | "salesianos-utrera";
 export type ReservationLeadSection = "general" | "retargeting";
 
 export function unitourEvent(campaign?: string): EventLeadSection | undefined {
@@ -13,6 +13,7 @@ export function unitourEvent(campaign?: string): EventLeadSection | undefined {
 function eventLeadSection(contact: Pick<Contact, "source" | "campaign">): EventLeadSection | undefined {
   const campaign = contact.campaign?.trim().toLowerCase();
   return unitourEvent(contact.campaign)
+    || (campaign === "salesianos utrera" ? "salesianos-utrera" : undefined)
     || (campaign === "webinar 19-12" ? "webinar-19-12" : undefined)
     || (contact.source === "Meta Ads" && campaign === "webinar 21-11" ? "webinar-21-11" : undefined);
 }
@@ -26,7 +27,7 @@ export function leadInboxSection(contact: Pick<Contact, "createdAt" | "stage" | 
 
 export function matchesInboxView(contact: Pick<Contact, "source" | "campaign" | "formName" | "country" | "retargetingReservationAt">, view: InboxView, eventSection: EventLeadSection = "lisboa", reservationSection: ReservationLeadSection = "general") {
   const event = eventLeadSection(contact);
-  if (contact.retargetingReservationAt && event !== "webinar-19-12") return view === "reservas" && reservationSection === "retargeting";
+  if (contact.retargetingReservationAt && event !== "webinar-19-12" && event !== "salesianos-utrera") return view === "reservas" && reservationSection === "retargeting";
   if (view === "reservas" && reservationSection === "retargeting") return false;
   if (view === "eventos") return event === eventSection;
   if (event) return false;

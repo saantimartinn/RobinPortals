@@ -162,7 +162,7 @@ function toContact(row: Record<string, any>): Contact {
   // Lisboa está en UTC el 17/11/2026; se incluyen las 10:00 y las 18:00.
   const isLisbonRecommender = isRecommender && enteredAt >= Date.parse("2026-11-17T10:00:00Z") && enteredAt <= Date.parse("2026-11-17T18:00:00Z");
   const campaign = eventLandingCampaign || (!isUnitour && (isLisbonFair || isLisbonRecommender) ? "Unitour Lisboa" : originalCampaign);
-  const source = campaign.trim().toLowerCase() === "webinar 19-12" ? "Eventos" : landingCampaign ? "Meta Ads" : isUnitour || campaign === "Unitour Lisboa" ? "Eventos" : sourceFor(row);
+  const source = ["webinar 19-12", "salesianos utrera"].includes(campaign.trim().toLowerCase()) ? "Eventos" : landingCampaign ? "Meta Ads" : isUnitour || campaign === "Unitour Lisboa" ? "Eventos" : sourceFor(row);
   const comment = row.comment || row.body_text || row.summary || formNotes || remainingFormDetails || "";
   const countryField = fieldValue(fields, /(^|_)(pais|country)($|_)/);
   const commentCountry = countryFromComment(sourceComment) === "Otros" ? countryFromComment(`País: ${countryField}`) : countryFromComment(sourceComment);

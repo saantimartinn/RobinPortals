@@ -27,7 +27,7 @@ export function LeadInbox({ currentUser, admins, contacts, leadOwners, leadStage
   });
   const [eventSection, setEventSection] = useState<EventLeadSection>(() => {
     const section = new URLSearchParams(window.location.search).get("section");
-    return section === "canarias" || section === "valencia" || section === "webinar-21-11" || section === "webinar-19-12" ? section : "lisboa";
+    return section === "canarias" || section === "valencia" || section === "webinar-21-11" || section === "webinar-19-12" || section === "salesianos-utrera" ? section : "lisboa";
   });
   const [reservationSection, setReservationSection] = useState<ReservationLeadSection>(() => new URLSearchParams(window.location.search).get("section") === "retargeting" ? "retargeting" : "general");
   const [now, setNow] = useState(Date.now);
@@ -333,5 +333,5 @@ function BookingDate({ booking }: { booking?: WebBooking }) {
 
 const INBOX_VIEWS: Array<[InboxView, string]> = [["all", "General"], ["España", "España"], ["Portugal", "Portugal"], ["recomendador", "Recomendador"], ["eventos", "Eventos"], ["reservas", "Reservas"], ["lost", "Lost leads"]];
 const LOST_SECTIONS: Array<[LostLeadSection, string]> = [["future", "Año que viene"], ["definitive", "Lost definitivos"], ["overdue", ">30 days leads"]];
-const EVENT_SECTIONS: Array<[EventLeadSection, string, string]> = [["lisboa", "U Lisboa", "Unitour Lisboa"], ["canarias", "U Canarias", "Unitour Canarias"], ["valencia", "U Valencia", "Unitour Valencia"], ["webinar-21-11", "Webinar 21-11", "Webinar 21-11"], ["webinar-19-12", "Webinar 19-12", "Webinar 19-12"]];
+const EVENT_SECTIONS: Array<[EventLeadSection, string, string]> = [["lisboa", "U Lisboa", "Unitour Lisboa"], ["canarias", "U Canarias", "Unitour Canarias"], ["valencia", "U Valencia", "Unitour Valencia"], ["webinar-21-11", "Webinar 21-11", "Webinar 21-11"], ["webinar-19-12", "Webinar 19-12", "Webinar 19-12"], ["salesianos-utrera", "Salesianos Utrera", "Salesianos Utrera"]];
 const RESERVATION_SECTIONS: Array<[ReservationLeadSection, string]> = [["general", "General"], ["retargeting", "Retargeting"]];
