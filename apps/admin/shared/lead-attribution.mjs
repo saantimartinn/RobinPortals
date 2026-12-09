@@ -1,4 +1,12 @@
-// Canonical Meta attribution for website landings, shared by ingestion and UI.
+// Canonical landing attribution shared by ingestion and UI.
+export function eventCampaignForLanding(pageUrl) {
+  try {
+    const url = new URL(String(pageUrl || ''), 'https://project-robin.com');
+    if (!['http:', 'https:'].includes(url.protocol) || !['project-robin.com', 'www.project-robin.com'].includes(url.hostname)) return null;
+    return url.pathname.replace(/\/+$/, '').toLowerCase() === '/webinar19-12' ? 'Webinar 19-12' : null;
+  } catch (_) { return null; }
+}
+
 export function metaCampaignForLanding(pageUrl, createdAt) {
   try {
     const url = new URL(String(pageUrl || ''), 'https://project-robin.com');

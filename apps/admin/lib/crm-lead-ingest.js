@@ -144,10 +144,11 @@ async function storeDirectFutureLead(crm, { row, source, externalId, course, exi
 }
 
 async function ingestCrmLead(input, crm = getAdminSupabase()) {
-  const { metaCampaignForLanding } = await import('../shared/lead-attribution.mjs');
+  const { eventCampaignForLanding, metaCampaignForLanding } = await import('../shared/lead-attribution.mjs');
+  const eventCampaign = eventCampaignForLanding(input.payload?.page_url);
   const landingCampaign = metaCampaignForLanding(input.payload?.page_url, input.createdAt);
-  const source = landingCampaign ? 'meta' : clean(input.source || 'website', 40).toLowerCase();
-  const campaign = landingCampaign || input.campaign;
+  const source = eventCampaign ? 'event' : landingCampaign ? 'meta' : clean(input.source || 'website', 40).toLowerCase();
+  const campaign = eventCampaign || landingCampaign || input.campaign;
   const externalId = clean(input.externalId, 160) || null;
   const email = clean(input.email, 320).toLowerCase() || null;
   const phone = clean(input.phone, 80) || null;
@@ -190,10 +191,10 @@ async function ingestCrmLead(input, crm = getAdminSupabase()) {
     owner_names: input.owner ? [clean(input.owner, 120)] : (existing?.owner_names || []),
     campaign_notion_urls: campaign ? [clean(campaign, 500)] : (existing?.campaign_notion_urls || []),
     source_payload: payload,
-    source_created_at: input.createdAt || existing?.source_created_at || new Date().toISOString(),
+    source_created_at: (eventCampaign && existing?.source_created_at) || input.createdAt || existing?.source_created_at || new Date().toISOString(),
     source_updated_at: new Date().toISOString(),
   };
-  if (!retargeting && isFirstBachillerato(course)) {
+  if (!retargeting && !eventCampaign && isFirstBachillerato(course)) {
     if (existing) {
       const { error: updateError } = await crm.from('crm_leads').update(row).eq('id', existing.id);
       if (updateError) throw updateError;

@@ -3,11 +3,18 @@ import type { Contact } from "@/types/domain";
 
 export type InboxView = "all" | "España" | "Portugal" | "recomendador" | "eventos" | "reservas" | "lost";
 export type LostLeadSection = "future" | "definitive" | "overdue";
-export type EventLeadSection = "lisboa" | "canarias" | "valencia" | "webinar-21-11";
+export type EventLeadSection = "lisboa" | "canarias" | "valencia" | "webinar-21-11" | "webinar-19-12";
 export type ReservationLeadSection = "general" | "retargeting";
 
 export function unitourEvent(campaign?: string): EventLeadSection | undefined {
   return campaign?.trim().toLowerCase().match(/^unitour (lisboa|canarias|valencia)$/)?.[1] as EventLeadSection | undefined;
+}
+
+function eventLeadSection(contact: Pick<Contact, "source" | "campaign">): EventLeadSection | undefined {
+  const campaign = contact.campaign?.trim().toLowerCase();
+  return unitourEvent(contact.campaign)
+    || (campaign === "webinar 19-12" ? "webinar-19-12" : undefined)
+    || (contact.source === "Meta Ads" && campaign === "webinar 21-11" ? "webinar-21-11" : undefined);
 }
 
 export function leadInboxSection(contact: Pick<Contact, "createdAt" | "stage" | "owner" | "retargetingReservationAt" | "inboxReturnedAt">, stage = contact.stage || "Por contactar", owner = contact.owner || "", now = Date.now()): "active" | "definitive" | "overdue" | null {
@@ -18,10 +25,9 @@ export function leadInboxSection(contact: Pick<Contact, "createdAt" | "stage" | 
 }
 
 export function matchesInboxView(contact: Pick<Contact, "source" | "campaign" | "formName" | "country" | "retargetingReservationAt">, view: InboxView, eventSection: EventLeadSection = "lisboa", reservationSection: ReservationLeadSection = "general") {
-  if (contact.retargetingReservationAt) return view === "reservas" && reservationSection === "retargeting";
+  const event = eventLeadSection(contact);
+  if (contact.retargetingReservationAt && event !== "webinar-19-12") return view === "reservas" && reservationSection === "retargeting";
   if (view === "reservas" && reservationSection === "retargeting") return false;
-  const event = unitourEvent(contact.campaign)
-    || (contact.source === "Meta Ads" && contact.campaign?.trim().toLowerCase() === "webinar 21-11" ? "webinar-21-11" : undefined);
   if (view === "eventos") return event === eventSection;
   if (event) return false;
   if (view === "reservas") return contact.formName === "reserva";
@@ -65,7 +71,7 @@ export function formatLeadEntry(value?: string) {
 }
 
 export function campaignOrOrigin(contact: Contact) {
-  if (unitourEvent(contact.campaign)) return contact.campaign.trim();
+  if (eventLeadSection(contact)) return contact.campaign.trim();
   if (contact.campaign?.trim().toLowerCase() === "recomendador") return "Recomendador";
   if (contact.source === "Meta Ads") {
     return contact.campaign && contact.campaign !== "Pendiente de identificar" ? contact.campaign : "Campaña pendiente";
@@ -75,7 +81,7 @@ export function campaignOrOrigin(contact: Contact) {
 }
 
 export function inboxCampaignLabel(contact: Contact) {
-  if (unitourEvent(contact.campaign)) return contact.campaign.trim();
+  if (eventLeadSection(contact)) return contact.campaign.trim();
   if (contact.campaign?.trim().toLowerCase() === "recomendador") return "Recomendador";
   if (contact.source === "Meta Ads") {
     return contact.campaign && contact.campaign !== "Pendiente de identificar" ? contact.campaign : "Campaña pendiente";

@@ -103,6 +103,33 @@ test('la ingestión persiste Meta y la campaña de la landing por encima de valo
   }
 });
 
+test('Webinar 19-12 persiste como evento y mantiene 1º de Bachillerato en la bandeja del evento', async () => {
+  for (const course of ['1º de Bachillerato', '2º de Bachillerato']) {
+    const { crm, writes } = crmForRecommender();
+    const result = await ingestCrmLead({ source: 'website', name: 'Asistente webinar', email: 'webinar@example.com', course,
+      campaign: 'Otra campaña', payload: { form_name: 'webinar', page_url: '/webinar19-12/' } }, crm);
+    assert.equal(result.result, 'created');
+    assert.equal(writes.length, 1);
+    assert.equal(writes[0].table, 'crm_leads');
+    assert.equal(result.lead.source_payload.source, 'event');
+    assert.equal(result.lead.source_payload.campaign_name, 'Webinar 19-12');
+    assert.equal(result.lead.source_payload.course, course);
+    assert.deepEqual(result.lead.campaign_notion_urls, ['Webinar 19-12']);
+  }
+});
+
+test('reclasificar un contacto del webinar conserva fecha de entrada, asesor, estado y notas', async () => {
+  const existingLead = { id: 'existing', source_created_at: '2026-11-18T12:00:00Z', owner_names: ['María'], crm_stage: 'Contactado',
+    comment: 'Nota anterior', source_payload: { source: 'website', crm_notes: [{ body: 'Nota interna' }] } };
+  const { crm } = crmForRecommender({ existingLead, allowUpdates: true });
+  const { lead } = await ingestCrmLead({ source: 'website', email: 'webinar@example.com', createdAt: '2026-12-09T12:00:00Z', payload: { page_url: '/webinar19-12/' } }, crm);
+  assert.equal(lead.source_created_at, existingLead.source_created_at);
+  assert.deepEqual(lead.owner_names, existingLead.owner_names);
+  assert.equal(lead.crm_stage, existingLead.crm_stage);
+  assert.equal(lead.comment, existingLead.comment);
+  assert.deepEqual(lead.source_payload.crm_notes, existingLead.source_payload.crm_notes);
+});
+
 test('las nuevas reservas de retargeting se guardan sin sumar captación, incluso en 1º de Bachillerato', async () => {
   for (const page_url of ['/retarwebinar21-11/', 'https://project-robin.com/RETARWEBINAR21-11?utm_source=meta']) {
     const { crm, writes } = crmForRecommender();
