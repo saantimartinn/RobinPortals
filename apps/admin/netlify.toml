@@ -16,6 +16,18 @@
 
 # ---------- API de administración e integraciones -> Netlify Functions ----------
 [[redirects]]
+  from = "/portal/confirmar-direccion"
+  to = "/.netlify/functions/address-confirmation"
+  status = 200
+[[redirects]]
+  from = "/portal/confirmar-direccion/"
+  to = "/.netlify/functions/address-confirmation"
+  status = 200
+[[redirects]]
+  from = "/api/admin/address-confirmation-campaign"
+  to = "/.netlify/functions/admin-address-confirmation-campaign"
+  status = 200
+[[redirects]]
   from = "/api/admin/collaboration"
   to = "/.netlify/functions/admin-collaboration"
   status = 200
@@ -487,6 +499,10 @@
 # Diario 19:00 Europe/Madrid: 17:00 UTC en verano / 18:00 UTC en invierno.
 [functions."onboarding-daily-reminders"]
   schedule = "0 17,18 * * *"
+
+# Diario 08:00 Europe/Madrid. Solo informa de campañas que se hayan lanzado.
+[functions."address-confirmation-daily-report"]
+  schedule = "0 6,7 * * *"
 
 # Reconciles bookings/replies every five minutes; sends only at 20:00 Madrid.
 # The migration installs the campaign disabled. Installation cannot send emails.

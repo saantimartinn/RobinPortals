@@ -83,6 +83,9 @@ schedule = "0 6,7 * * 5"
 [functions.admin-onboarding-daily-reminders]
 schedule = "0 17,18 * * *"
 
+[functions.admin-address-confirmation-daily-report]
+schedule = "0 6,7 * * *"
+
 [functions.admin-lead-reactivation]
 schedule = "*/5 * * * *"
 
@@ -972,6 +975,21 @@ from = "/therobinplan/api/sub-admin/db"
 to = "/.netlify/functions/community-sub-admin-database"
 status = 200
 force = true
+
+[[redirects]]
+from = "/portal/confirmar-direccion"
+to = "/.netlify/functions/admin-address-confirmation"
+status = 200
+
+[[redirects]]
+from = "/portal/confirmar-direccion/"
+to = "/.netlify/functions/admin-address-confirmation"
+status = 200
+
+[[redirects]]
+from = "/api/admin/address-confirmation-campaign"
+to = "/.netlify/functions/admin-admin-address-confirmation-campaign"
+status = 200
 
 [[redirects]]
 from = "/api/admin/collaboration"
