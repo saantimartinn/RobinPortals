@@ -5,12 +5,20 @@ vinculado a varios PRO; cada PRO crea y elimina exclusivamente su propia relaci�
 Configuración permite vincular cuentas existentes, compartir clientes por portal
 y activar de nuevo el tutorial de una persona concreta.
 
+Los PRO también pueden compartir alumnos entre sí. En Configuración, pulsa
+«Vincular colaboración» junto al otro PRO y después «Compartir clientes».
+Cada dirección es independiente: Manuel puede compartir con Noel sin compartir
+automáticamente los alumnos de Noel con Manuel. Un PRO no puede activar el
+tutorial obligatorio de otro PRO.
+
 ## Clientes y calendarios
 
 `users.assigned_to` (o `subscribers.assigned_to` en Community) sigue siendo el
 responsable principal. `admin_client_shares` añade acceso de gestión al vinculado
 sin cambiar ese campo. Una cuenta conserva simultáneamente clientes propios y
 compartidos. Las reservas consultan el calendario del responsable principal.
+Las listas de alumnos de los PRO también incluyen los accesos compartidos que
+reciben. Retirar un vínculo conserva los permisos generales que ya tenía el PRO.
 Las credenciales OAuth de un nuevo asesor deben configurarse antes de usar su
 calendario; no se utiliza como sustituto el calendario de su PRO.
 
@@ -56,6 +64,8 @@ ningún proyecto remoto:
 
 - Portal / identidad de Admin: `apps/admin/supabase/migrations/202611250001_admin_collaboration.sql`.
 - Community: `apps/community/supabase/migrations/010_subscriber_advisor.sql`.
+
+Compartir entre PRO reutiliza estas tablas y no necesita una migración nueva.
 
 Compila las cuatro interfaces y ejecuta desde la raíz:
 

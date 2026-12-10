@@ -24,7 +24,6 @@ async function checked(query) {
 
 async function sharedGrants(actor, portal, db) {
   if (!isAdmin(actor)) return [];
-  if (isProAdmin(actor)) return [];
   db ||= applicationDatabase();
   const user = await checked(db.from('users').select('id,email,role').eq('email', emailOf(actor)).maybeSingle());
   if (!user || !isAdmin(user)) return [];

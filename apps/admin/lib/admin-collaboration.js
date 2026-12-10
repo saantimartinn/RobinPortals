@@ -6,10 +6,10 @@ const { uuid } = require('./validation');
 const PORTALS = ['admin','portal','robinjr','community'];
 function fail(error, statusCode = 400) { throw Object.assign(new Error(error), { statusCode }); }
 
-async function targetAdmin(db, id) {
-  if (!uuid(id)) fail('invalid_admin');
+async function targetAdmin(db, id, actorId) {
+  if (!uuid(id) || id === actorId) fail('invalid_admin');
   const user = await checked(db.from('users').select('id,email,nombre,role,visible_tabs').eq('id', id).maybeSingle());
-  if (!user || !isAdmin(user) || isProAdmin(user)) fail('admin_not_found', 404);
+  if (!user || !isAdmin(user)) fail('admin_not_found', 404);
   return user;
 }
 
@@ -22,7 +22,7 @@ async function listCollaboration(db, actor, { admin_id, portal = 'portal' } = {}
   const links = await checked(db.from('admin_links').select('pro_admin_id,admin_id,created_at')) || [];
   if (!admin_id) return { links };
   if (!isProAdmin(actor)) fail('pro_admin_required', 403);
-  await targetAdmin(db, admin_id);
+  await targetAdmin(db, admin_id, actor.id);
   await requireLink(db, actor, admin_id);
   if (!PORTALS.includes(portal) || portal === 'admin') fail('invalid_portal');
   const source = getSource(portal);
@@ -34,7 +34,7 @@ async function listCollaboration(db, actor, { admin_id, portal = 'portal' } = {}
 
 async function changeCollaboration(db, actor, body, getSource = sourceDatabase) {
   if (!isProAdmin(actor)) fail('pro_admin_required', 403);
-  const target = await targetAdmin(db, body.admin_id);
+  const target = await targetAdmin(db, body.admin_id, actor.id);
   const key = { pro_admin_id: actor.id, admin_id: target.id };
   if (body.action === 'link') {
     await checked(db.from('admin_links').upsert(key, { onConflict: 'pro_admin_id,admin_id', ignoreDuplicates: true }));
@@ -47,6 +47,7 @@ async function changeCollaboration(db, actor, body, getSource = sourceDatabase) 
     return { ok: true };
   }
   if (body.action === 'tutorial') {
+    if (isProAdmin(target)) fail('pro_tutorial_not_allowed', 403);
     await checked(db.rpc('require_admin_tutorial', { p_admin_id: target.id, p_portals: PORTALS }));
     return { ok: true };
   }

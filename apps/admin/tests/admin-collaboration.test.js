@@ -1,7 +1,7 @@
 const test=require('node:test');
 const assert=require('node:assert/strict');
 const {memoryDatabase}=require('../../../dev/fixtures/collaboration-db.cjs');
-const {canManageClient,sharedGrants,hasClientManagement}=require('../../../packages/admin-collaboration/access.cjs');
+const {canManageClient,sharedGrants,hasClientManagement,scopeClients}=require('../../../packages/admin-collaboration/access.cjs');
 const {changeCollaboration,listCollaboration}=require('../lib/admin-collaboration');
 const {tutorialState}=require('../../../packages/admin-tutorial/state.cjs');
 const {deliverMeetingNotes}=require('../../../packages/admin-collaboration/meeting-mail.cjs');
@@ -31,8 +31,58 @@ test('varios PRO pueden vincularse y cada uno solo modifica su propia relación'
 test('no puede compartir un cliente de otro PRO ni un usuario administrador',async()=>{
   const {db}=setup();await link(db,other);
   await assert.rejects(share(db,other),/client_not_owned/);
-  await assert.rejects(changeCollaboration(db,pro,{action:'link',admin_id:other.id}),/admin_not_found/);
+  await assert.rejects(changeCollaboration(db,pro,{action:'link',admin_id:client.id}),/admin_not_found/);
   await assert.rejects(changeCollaboration(db,admin,{action:'link',admin_id:admin.id}),/pro_admin_required/);
+});
+for(const portal of ['portal','robinjr','community'])test(`dos PRO comparten alumnos en ${portal} conservando responsable, cartera propia y vínculos independientes`,async()=>{
+  const {db}=setup();
+  const otherClient={...own,id:'77777777-7777-4777-8777-777777777777',assigned_to:other.email};
+  const table=portal==='community'?'subscribers':'users';
+  const source=portal==='portal'?db:memoryDatabase({[table]:[client,otherClient]});
+  if(portal==='portal')db.tables.users.push(otherClient);
+  const change=(actor,action,target,clientId)=>changeCollaboration(db,actor,{action,admin_id:target.id,portal,client_id:clientId},()=>source);
+  await change(pro,'link',other);await change(other,'link',pro);
+  await change(pro,'share',other,client.id);await change(pro,'share',other,client.id);
+  await change(other,'share',pro,otherClient.id);
+  const listed=await listCollaboration(db,pro,{admin_id:other.id,portal},()=>source);
+  assert.deepEqual(listed.clients.map(row=>row.id),[client.id]);
+  assert.deepEqual(listed.shared_ids,[client.id]);
+  assert.equal(source.tables[table].find(row=>row.id===client.id).assigned_to,pro.email);
+  const grants=await sharedGrants(other,portal,db);
+  assert.equal(grants.length,1);
+  assert.equal(hasClientManagement(other,client,grants,{allowPro:false}),true);
+  assert.equal(hasClientManagement(other,otherClient,grants,{allowPro:false}),true);
+  const calls=[];
+  const query={eq:(...args)=>{calls.push(['eq',...args]);return query;},or:value=>{calls.push(['or',value]);return query;}};
+  assert.equal((await scopeClients(query,other,portal,db)).query,query);
+  assert.equal(calls[0][0],'or');
+  assert.ok(calls[0][1].includes(`assigned_to.eq.${JSON.stringify(other.email)}`));
+  assert.ok(calls[0][1].includes(`and(id.eq.${client.id},assigned_to.eq.${JSON.stringify(pro.email)})`));
+  await change(pro,'unshare',other,client.id);
+  assert.equal((await sharedGrants(other,portal,db)).length,0);
+  assert.equal((await sharedGrants(pro,portal,db)).length,1);
+  calls.length=0;await scopeClients(query,other,portal,db);
+  assert.deepEqual(calls,[['eq','assigned_to',other.email]]);
+  await change(pro,'share',other,client.id);await change(pro,'unlink',other);
+  assert.equal((await sharedGrants(other,portal,db)).length,0);
+  assert.equal((await sharedGrants(pro,portal,db)).length,1);
+  assert.ok(db.tables.admin_links.some(row=>row.pro_admin_id===other.id&&row.admin_id===pro.id));
+  assert.equal(source.tables[table].find(row=>row.id===client.id).assigned_to,pro.email);
+});
+test('compartir entre PRO exige vínculo, no permite compartir alumnos recibidos ni activar tutoriales a otro PRO',async()=>{
+  const {db}=setup();
+  await assert.rejects(listCollaboration(db,pro,{admin_id:other.id},()=>db),/admin_not_linked/);
+  await assert.rejects(changeCollaboration(db,pro,{action:'share',admin_id:other.id,portal:'portal',client_id:client.id},()=>db),/admin_not_linked/);
+  await changeCollaboration(db,pro,{action:'link',admin_id:other.id});await link(db,other);
+  await changeCollaboration(db,pro,{action:'share',admin_id:other.id,portal:'portal',client_id:client.id},()=>db);
+  await assert.rejects(share(db,other),/client_not_owned/);
+  await assert.rejects(changeCollaboration(db,pro,{action:'tutorial',admin_id:other.id}),/pro_tutorial_not_allowed/);
+  assert.equal(db.tables.admin_tutorials?.length||0,0);
+  await assert.rejects(changeCollaboration(db,pro,{action:'link',admin_id:pro.id}),/invalid_admin/);
+  await assert.rejects(listCollaboration(db,pro,{admin_id:pro.id}),/invalid_admin/);
+  const grants=await sharedGrants(other,'portal',db);
+  assert.equal(hasClientManagement(other,{...client,assigned_to:admin.email},grants,{allowPro:false}),false);
+  assert.equal((await sharedGrants(other,'robinjr',db)).length,0);
 });
 test('retirar el vínculo revoca gestión y conserva clientes propios y consulta global',async()=>{
   const {db}=setup();await link(db);await share(db);
@@ -80,13 +130,15 @@ for(const portal of ['admin','portal','robinjr','community'])test(`el tutorial d
   assert.equal(state.step,0);
   assert.equal(state.required,true);
 });
-test('las notas se envían una vez por destinatario y nunca incluyen la transcripción bruta',async()=>{
-  const {db}=setup();await link(db);await share(db);
+for(const recipient of [admin,other])test(`las notas se envían una vez a ${recipient===other?'otro PRO':'un administrador vinculado'} y nunca incluyen la transcripción bruta`,async()=>{
+  const {db}=setup();
+  await changeCollaboration(db,pro,{action:'link',admin_id:recipient.id});
+  await changeCollaboration(db,pro,{action:'share',admin_id:recipient.id,portal:'portal',client_id:client.id},()=>db);
   db.tables.admin_client_shares[0].created_at=new Date(Date.now()-86400000).toISOString();
   db.tables.meeting_transcripts=[{id:'66666666-6666-4666-8666-666666666666',user_id:client.id,advisor_email:pro.email,title:'Seguimiento',meeting_at:new Date().toISOString(),completed_at:new Date().toISOString(),summary:'Notas de ejemplo',raw_text:'Texto completo privado',status:'completed'}];
   const sent=[];const deps={db,source:db,sendEmail:async message=>{sent.push(message);return {sent:true};}};
   await deliverMeetingNotes('portal',deps);await deliverMeetingNotes('portal',deps);
-  assert.equal(sent.length,1);assert.equal(sent[0].to,admin.email);assert.match(sent[0].text,/Notas de ejemplo/);assert.doesNotMatch(sent[0].text,/Texto completo privado/);
+  assert.equal(sent.length,1);assert.equal(sent[0].to,recipient.email);assert.match(sent[0].text,/Notas de ejemplo/);assert.doesNotMatch(sent[0].text,/Texto completo privado/);
 });
 test('la cola reintenta el correo y comprueba revocaciones antes de enviarlo',async()=>{
   const {db}=setup();await link(db);await share(db);
