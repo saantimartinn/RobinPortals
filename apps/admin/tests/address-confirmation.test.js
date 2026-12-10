@@ -8,6 +8,7 @@ const service = require('../lib/address-confirmation');
 const content = require('../lib/address-confirmation-content');
 const migration = readFileSync(require.resolve('../../portal/supabase/migrations/202612100001_address_confirmation_requests.sql'), 'utf8');
 const campaignMigration = readFileSync(require.resolve('../supabase/admin-migrations/202612100001_address_confirmation_campaigns.sql'), 'utf8');
+const reminderMigration = readFileSync(require.resolve('../../portal/supabase/migrations/202612100002_address_confirmation_reminders.sql'), 'utf8');
 let databases, deps, ids;
 const previousSecret = process.env.JWT_SECRET;
 
@@ -59,6 +60,7 @@ test.before(async () => {
     } else {
       await db.exec(`create table users(id uuid primary key,email text,username text,role text,lead_id text,nombre text,apellidos text,direccion text,contract_data jsonb,updated_at timestamptz default now()); grant select,update on users to service_role;`);
       await db.exec(migration);
+      await db.exec(reminderMigration);
     }
   }
   deps = { crm: client(databases.crm), dbs: { portal: client(databases.portal), robinjr: client(databases.robinjr) } };
@@ -81,7 +83,9 @@ async function requests(id, portal = 'portal') {
 
 test('migrations are repeatable, protect addresses from anonymous users and restrict the RPC', async () => {
   assert.equal(migration, readFileSync(require.resolve('../../robinjr/supabase/migrations/202612100001_address_confirmation_requests.sql'), 'utf8'));
+  assert.equal(reminderMigration, readFileSync(require.resolve('../../robinjr/supabase/migrations/202612100002_address_confirmation_reminders.sql'), 'utf8'));
   await databases.portal.exec(migration); await databases.crm.exec(campaignMigration);
+  await databases.portal.exec(reminderMigration);
   for (const db of [databases.portal, databases.crm]) {
     const table = db === databases.crm ? 'address_confirmation_campaigns' : 'address_confirmation_requests';
     await db.exec('set role anon');
@@ -90,6 +94,8 @@ test('migrations are repeatable, protect addresses from anonymous users and rest
   }
   await databases.portal.exec('set role authenticated');
   await assert.rejects(databases.portal.query(`select respond_address_confirmation($1,$2,'confirm',null,'')`, [randomUUID(), randomUUID()]), /permission denied/);
+  await assert.rejects(databases.portal.query(`select claim_address_confirmation_email($1,$2,now())`, [randomUUID(), randomUUID()]), /permission denied/);
+  await assert.rejects(databases.portal.query(`select finish_address_confirmation_email($1,$2,true,'provider',null,now())`, [randomUUID(), randomUUID()]), /permission denied/);
   await databases.portal.exec('reset role');
 });
 
@@ -158,6 +164,91 @@ test('real invitations use no-reply, individual recipients and stable retry keys
   assert.deepEqual(retry, { sent: 1, failed: 0, skipped: 2 }); assert.deepEqual(retryCalls[0], calls[0]);
   assert(calls.every(call => call.to.length === 1 && call.from === service.FROM && !call.cc && !call.bcc));
   assert.equal(new Set(calls.map(call => call.idempotencyKey)).size, 3);
+});
+
+test('reminders wait a full 48 hours after each successful send and stop separately after confirmation or correction', async () => {
+  const c = await prepare(); await service.activateAddressCampaign(c.campaignId, deps);
+  let now = new Date('2026-12-10T15:00:00Z'); const calls = [];
+  const options = { ...deps, clock: () => now, pause: async () => {}, mailer: async args => { calls.push(args); return { sent: true, id: `provider-${calls.length}` }; } };
+  assert.equal((await service.sendAddressInvitations(c.campaignId, options)).sent, 3);
+  now = new Date('2026-12-12T14:59:59Z'); assert.equal((await service.sendAddressInvitations(c.campaignId, options)).sent, 0);
+  now = new Date('2026-12-12T15:00:00Z'); assert.equal((await service.sendAddressInvitations(c.campaignId, options)).sent, 3);
+  assert(calls.slice(3).every(call => call.subject.startsWith('Recordatorio:') && call.from === service.FROM && call.html.includes('Dejarás de recibir recordatorios')));
+  assert.notEqual(calls[0].idempotencyKey, calls[3].idempotencyKey);
+  const [ana, luis] = await requests(c.campaignId);
+  await service.respondToAddress(service.tokenFor(ana, 'portal'), { action: 'confirm', expected_address: ana.original_address }, deps);
+  await service.respondToAddress(service.tokenFor(luis, 'portal'), { action: 'update', expected_address: '', address: 'Calle Nueva 44, Madrid, España' }, deps);
+  now = new Date('2026-12-14T15:00:00Z'); assert.equal((await service.sendAddressInvitations(c.campaignId, options)).sent, 1);
+  assert.equal(calls.at(-1).to[0], 'junior@example.com');
+  const summary = await service.addressCampaignSummary(c.campaignId, deps); assert.equal(summary.remindersSent, 4); assert.equal(summary.pending, 1);
+  now = new Date('2026-12-16T14:59:59Z'); assert.equal((await service.sendAddressInvitations(c.campaignId, options)).sent, 0);
+  const [jr] = await requests(c.campaignId, 'robinjr');
+  await service.respondToAddress(service.tokenFor(jr, 'robinjr'), { action: 'confirm', expected_address: jr.original_address }, deps);
+  now = new Date('2026-12-16T15:00:00Z'); assert.equal((await service.sendAddressInvitations(c.campaignId, options)).sent, 0);
+  assert.equal((await service.addressCampaignSummary(c.campaignId, deps)).nextReminderAt, null);
+});
+
+test('concurrent workers claim each delivery once, retries keep their key, and leased emails recover after worker failure', async () => {
+  const c = await prepare(); await service.activateAddressCampaign(c.campaignId, deps);
+  const calls = []; let now = new Date('2026-12-10T15:00:00Z');
+  const options = { ...deps, clock: () => now, pause: async () => {}, mailer: async args => { calls.push(args); return { sent: true, id: 'provider' }; } };
+  await Promise.all([service.sendAddressInvitations(c.campaignId, options), service.sendAddressInvitations(c.campaignId, options)]);
+  assert.equal(calls.length, 3); assert.equal(new Set(calls.map(c => c.idempotencyKey)).size, 3);
+  now = new Date('2026-12-12T15:00:00Z');
+  const retryCalls = []; let failed = false;
+  const retryOptions = { ...options, mailer: async args => { retryCalls.push(args); if (!failed) { failed = true; return { sent: false }; } return { sent: true, id: 'provider' }; } };
+  assert.equal((await service.sendAddressInvitations(c.campaignId, retryOptions)).failed, 1);
+  assert.equal((await service.sendAddressInvitations(c.campaignId, retryOptions)).sent, 1);
+  assert.deepEqual(retryCalls[0], retryCalls.at(-1));
+  now = new Date('2026-12-14T15:00:00Z'); const [r] = await requests(c.campaignId);
+  const lease = await deps.dbs.portal.rpc('claim_address_confirmation_email', { p_request_id: r.id, p_claim_id: randomUUID(), p_now: now.toISOString() }); assert(lease.data);
+  assert.equal((await service.sendAddressInvitations(c.campaignId, options)).sent, 2);
+  now = new Date('2026-12-14T15:02:01Z'); assert.equal((await service.sendAddressInvitations(c.campaignId, options)).sent, 1);
+});
+
+test('a response during a batch prevents a stale pending snapshot from sending another email', async () => {
+  const c = await prepare(); await service.activateAddressCampaign(c.campaignId, deps); const [ana, luis] = await requests(c.campaignId); const calls = [];
+  await service.sendAddressInvitations(c.campaignId, { ...deps, pause: async () => {}, mailer: async args => {
+    calls.push(args);
+    if (args.to[0] === ana.email) await service.respondToAddress(service.tokenFor(luis, 'portal'), { action: 'update', expected_address: '', address: 'Calle del Fin de Semana 25, Madrid' }, deps);
+    return { sent: true, id: 'provider' };
+  } });
+  assert.equal(calls.length, 2); assert(!calls.some(call => call.to[0] === luis.email));
+});
+
+test('a response immediately after claiming a delivery cancels that email before calling the provider', async () => {
+  const c = await prepare(); await service.activateAddressCampaign(c.campaignId, deps); const [ana] = await requests(c.campaignId); const calls = [];
+  const portal = { ...deps.dbs.portal, rpc: async (name, args) => {
+    const result = await deps.dbs.portal.rpc(name, args);
+    if (name === 'claim_address_confirmation_email' && args.p_request_id === ana.id && result.data) {
+      await service.respondToAddress(service.tokenFor(ana, 'portal'), { action: 'confirm', expected_address: ana.original_address }, deps);
+    }
+    return result;
+  } };
+  await service.sendAddressInvitations(c.campaignId, { ...deps, dbs: { ...deps.dbs, portal }, pause: async () => {}, mailer: async args => { calls.push(args); return { sent: true, id: 'provider' }; } });
+  assert.equal(calls.length, 2); assert(!calls.some(call => call.to[0] === ana.email));
+  const saved = (await requests(c.campaignId))[0]; assert.equal(saved.email_send_count, 0); assert.equal(saved.email_claim_id, null);
+});
+
+test('the scheduler only dispatches due real active campaigns, and long-running campaigns renew expired links', async () => {
+  const c = await prepare(); const demo = await service.createAddressDemo({ actor: 'manuel@project-robin.com', ...deps }); const queued = [];
+  let now = new Date('2026-12-10T15:00:00Z'); const dispatch = async (url, input) => { queued.push(input); assert.equal(service.readWorkerToken(input.headers.authorization.slice(7)), c.campaignId); return { status: 202 }; };
+  assert.deepEqual(await service.queueAddressReminders({ ...deps, now, dispatch }), []);
+  await service.activateAddressCampaign(c.campaignId, deps);
+  assert.deepEqual(await service.queueAddressReminders({ ...deps, now, dispatch }), [c.campaignId]);
+  const options = { ...deps, pause: async () => {}, clock: () => now, mailer: async () => ({ sent: true, id: 'provider' }) };
+  await service.sendAddressInvitations(c.campaignId, options);
+  now = new Date('2026-12-11T15:00:00Z'); assert.deepEqual(await service.queueAddressReminders({ ...deps, now, dispatch }), []);
+  now = new Date('2027-04-10T15:00:00Z'); const sent = [];
+  await service.sendAddressInvitations(c.campaignId, { ...options, mailer: async email => { sent.push(email); return { sent: true, id: 'provider' }; } });
+  assert.equal(sent.length, 3);
+  for (const portal of ['portal', 'robinjr']) for (const r of await requests(c.campaignId, portal)) {
+    assert(Date.parse(r.expires_at) > now.getTime()); assert(service.readToken(service.tokenFor(r, portal)));
+  }
+  assert.equal((await requests(demo.campaignId))[0].invited_at, null);
+  await deps.crm.from('address_confirmation_campaigns').update({ status: 'completed' }).eq('id', c.campaignId);
+  assert.deepEqual(await service.queueAddressReminders({ ...deps, now: new Date('2027-04-20T15:00:00Z'), dispatch }), []);
+  assert.equal(queued.length, 1);
 });
 
 test('daily summaries show confirmations and pending clients and stop after the final all-complete email', async () => {

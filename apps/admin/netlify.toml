@@ -504,6 +504,10 @@
 [functions."address-confirmation-daily-report"]
   schedule = "0 6,7 * * *"
 
+# Revisa vencimientos cada 15 minutos; cada cliente espera 48 horas entre envíos.
+[functions."address-confirmation-reminders"]
+  schedule = "*/15 * * * *"
+
 # Reconciles bookings/replies every five minutes; sends only at 20:00 Madrid.
 # The migration installs the campaign disabled. Installation cannot send emails.
 [functions."lead-reactivation"]

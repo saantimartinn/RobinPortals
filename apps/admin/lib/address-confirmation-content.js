@@ -19,20 +19,20 @@ function responseUrl(token, choice) {
   return `${ADDRESS_URL}?${new URLSearchParams({ token, choice })}`;
 }
 
-function renderAddressEmail(request, token) {
+function renderAddressEmail(request, token, { reminder = false } = {}) {
   const address = String(request.original_address || '').trim();
   const name = String(request.name || '').trim().split(/\s+/)[0];
   const greeting = name ? `¡Hola, ${name}!` : '¡Hola!';
-  const subject = `${request.is_test ? '[PRUEBA] ' : ''}¿Es esta tu dirección? · Robin`;
+  const subject = `${request.is_test ? '[PRUEBA] ' : ''}${reminder ? 'Recordatorio: confirma tu dirección' : '¿Es esta tu dirección?'} · Robin`;
   const yes = responseUrl(token, 'confirm'), no = responseUrl(token, 'edit');
   const body = `<p style="margin:0 0 16px;font-size:20px;font-weight:700">${esc(greeting)}</p>
-<p style="margin:0 0 16px">Queremos comprobar que tenemos tu dirección correcta.</p>
+<p style="margin:0 0 16px">${reminder ? 'Seguimos pendientes de que revises tu dirección para poder avanzar con tus trámites.' : 'Queremos comprobar que tenemos tu dirección correcta.'}</p>
 ${address ? addressBox(address) : '<p style="padding:20px;background:#F6F3E0;border-radius:6px">Todavía no tenemos tu dirección completa. Puedes añadirla a continuación.</p>'}
 <p style="margin:0 0 24px"><strong>Confirma tu dirección para que Robin pueda seguir con los trámites.</strong></p>
 ${address ? button(yes, 'Sí, es mi dirección') : ''}${button(no, address ? 'No, quiero corregirla' : 'Añadir mi dirección', Boolean(address))}
-<p style="margin:24px 0 0;font-size:14px;color:#687088">Si necesitas corregirla, podrás introducir tu dirección completa y guardarla en la siguiente pantalla.</p>`;
+<p style="margin:24px 0 0;font-size:14px;color:#687088">Si necesitas corregirla, podrás introducir tu dirección completa y guardarla en la siguiente pantalla.${reminder ? ' Dejarás de recibir recordatorios en cuanto confirmes o corrijas tu dirección.' : ''}</p>`;
   const text = `${request.is_test ? 'PRUEBA · No modifica ninguna ficha real.\n\n' : ''}${greeting}\n\n¿Es esta tu dirección?\n\n${address || 'Todavía no tenemos tu dirección completa.'}\n\nConfirma tu dirección para que Robin pueda seguir con los trámites.\n\n${address ? `Sí, es mi dirección: ${yes}\n\n` : ''}${address ? 'No, quiero corregirla' : 'Añadir mi dirección'}: ${no}\n\nEl equipo de Robin`;
-  return { subject, html: shell('¿Es esta tu dirección?', body, request.is_test), text };
+  return { subject, html: shell(reminder ? 'Confirma tu dirección' : '¿Es esta tu dirección?', body, request.is_test), text: `${reminder ? 'RECORDATORIO · Seguimos pendientes de tu confirmación.\n\n' : ''}${text}${reminder ? '\n\nDejarás de recibir recordatorios en cuanto confirmes o corrijas tu dirección.' : ''}` };
 }
 
 function renderAddressPage({ request, currentAddress, token }, { choice = 'confirm', error = '', submittedAddress } = {}) {

@@ -1,4 +1,5 @@
 const jwt = require('jsonwebtoken');
+const { randomUUID } = require('node:crypto');
 const { setTimeout: delay } = require('node:timers/promises');
 const { getJwtSecret } = require('./auth');
 const { getSupabase } = require('./supabase');
@@ -14,6 +15,7 @@ const { renderAddressEmail, renderAddressReport } = require('./address-confirmat
 const FROM = 'Project Robin <no-reply@project-robin.com>';
 const LINK_AUDIENCE = 'address-confirmation-link';
 const WORKER_AUDIENCE = 'address-confirmation-worker';
+const REMINDER_INTERVAL_MS = 48 * 60 * 60 * 1000;
 const profileDbs = () => ({ portal: getSupabase(), robinjr: getJuniorSupabase() });
 async function checked(query) {
   const { data, error } = await query;
@@ -102,7 +104,11 @@ async function addressCampaignSummary(id, { crm = getAdminSupabase(), dbs = prof
   return { campaignId: id, status: campaign.status, isTest: campaign.is_test, total: requests.length,
     confirmed: requests.filter(r => r.status !== 'pending').length, pending: requests.filter(r => r.status === 'pending').length,
     invited: requests.filter(r => r.invited_at).length, missingAddress: requests.filter(r => !r.original_address).length,
-    invalidEmail: requests.filter(r => !validEmail(r.email)).length };
+    invalidEmail: requests.filter(r => !validEmail(r.email)).length,
+    sendFailures: requests.filter(r => r.status === 'pending' && r.last_send_error).length,
+    remindersSent: requests.reduce((n, r) => n + Math.max(0, r.email_send_count - 1), 0),
+    nextReminderAt: requests.filter(r => r.status === 'pending' && (r.last_emailed_at || r.invited_at))
+      .map(r => new Date(Date.parse(r.last_emailed_at || r.invited_at) + REMINDER_INTERVAL_MS).toISOString()).sort()[0] || null };
 }
 async function activateAddressCampaign(id, { crm = getAdminSupabase(), dbs = profileDbs() } = {}) {
   const campaign = await campaignById(id, crm);
@@ -120,24 +126,50 @@ function readWorkerToken(token) {
   if (!uuid(claims.campaign)) throw new Error('invalid_campaign');
   return claims.campaign;
 }
-async function sendAddressInvitations(id, { crm = getAdminSupabase(), dbs = profileDbs(), mailer = sendEmail, pause = delay } = {}) {
+function emailDue(request, now) {
+  return request.status === 'pending' && !request.is_test &&
+    (!request.invited_at || Date.parse(request.last_emailed_at || request.invited_at) + REMINDER_INTERVAL_MS <= now.getTime());
+}
+async function queueAddressReminders({ now = new Date(), crm = getAdminSupabase(), dbs = profileDbs(), dispatch = fetch } = {}) {
+  const campaigns = await all(crm, 'address_confirmation_campaigns', '*', q => q.eq('status', 'active').eq('is_test', false));
+  const queued = [];
+  for (const campaign of campaigns) {
+    if (!campaign.launched_at || !(await campaignRequests(campaign.id, dbs)).some(r => emailDue(r, now))) continue;
+    const response = await dispatch('https://robinportals.netlify.app/.netlify/functions/admin-address-confirmation-invite-background', {
+      method: 'POST', headers: { authorization: `Bearer ${workerToken(campaign.id)}` }, signal: AbortSignal.timeout(15000),
+    });
+    if (response.status !== 202) throw new Error('address_dispatch_failed');
+    queued.push(campaign.id);
+  }
+  return queued;
+}
+async function sendAddressInvitations(id, { crm = getAdminSupabase(), dbs = profileDbs(), mailer = sendEmail, pause = delay, clock = () => new Date() } = {}) {
   const campaign = await campaignById(id, crm);
   if (campaign.is_test || campaign.status !== 'active' || !campaign.launched_at) throw new Error('campaign_not_active');
   let sent = 0, failed = 0, skipped = 0;
   for (const request of await campaignRequests(id, dbs)) {
-    if (request.invited_at || request.status !== 'pending') { skipped++; continue; }
+    if (!emailDue(request, clock())) { skipped++; continue; }
     const db = dbs[request.portal];
+    const claimId = randomUUID();
+    const claimed = await checked(db.rpc('claim_address_confirmation_email', { p_request_id: request.id, p_claim_id: claimId, p_now: clock().toISOString() }));
+    if (!claimed) { skipped++; continue; }
+    const finish = (wasSent, providerId = null, error = null) => checked(db.rpc('finish_address_confirmation_email', {
+      p_request_id: request.id, p_claim_id: claimId, p_sent: wasSent, p_provider_id: providerId, p_error: error, p_now: clock().toISOString(),
+    }));
     try {
-      if (!validEmail(request.email)) throw new Error('invalid_email');
-      const email = renderAddressEmail(request, tokenFor(request, request.portal));
-      const result = await mailer({ ...email, to: [request.email], from: FROM, tag: 'address_confirmation',
-        idempotencyKey: `address-confirmation/${id}/${request.portal}/${request.id}`, timeoutMs: 12000 });
+      if (!validEmail(claimed.email)) throw new Error('invalid_email');
+      const email = renderAddressEmail(claimed, tokenFor(claimed, request.portal), { reminder: claimed.email_send_count > 0 });
+      // Another customer can respond while this worker is sending earlier emails.
+      const current = await checked(db.from('address_confirmation_requests').select('status').eq('id', request.id).single());
+      if (current.status !== 'pending') { await finish(false); skipped++; continue; }
+      const result = await mailer({ ...email, to: [claimed.email], from: FROM, tag: claimed.email_send_count > 0 ? 'address_confirmation_reminder' : 'address_confirmation',
+        idempotencyKey: `address-confirmation/${id}/${request.portal}/${request.id}/${claimed.email_send_count}`, timeoutMs: 12000 });
       if (!result.sent) throw new Error(result.reason || 'provider_error');
-      await checked(db.from('address_confirmation_requests').update({ invited_at: new Date().toISOString(), provider_message_id: result.id, last_send_error: null }).eq('id', request.id));
+      await finish(true, result.id);
       sent++;
     } catch (error) {
       failed++;
-      await checked(db.from('address_confirmation_requests').update({ last_send_error: error.message === 'invalid_email' ? 'invalid_email' : 'send_failed' }).eq('id', request.id));
+      await finish(false, null, error.message === 'invalid_email' ? 'invalid_email' : 'send_failed');
     }
     await pause(600);
   }
@@ -164,4 +196,4 @@ async function sendAddressReports({ now = new Date(), crm = getAdminSupabase(), 
   return results;
 }
 module.exports = { FROM, LINK_AUDIENCE, WORKER_AUDIENCE, tokenFor, readToken, confirmationState, respondToAddress, createAddressDemo,
-  prepareAddressCampaign, addressCampaignSummary, activateAddressCampaign, workerToken, readWorkerToken, sendAddressInvitations, isMadridEight, sendAddressReports };
+  prepareAddressCampaign, addressCampaignSummary, activateAddressCampaign, workerToken, readWorkerToken, sendAddressInvitations, queueAddressReminders, isMadridEight, sendAddressReports };

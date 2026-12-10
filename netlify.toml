@@ -86,6 +86,9 @@ schedule = "0 17,18 * * *"
 [functions.admin-address-confirmation-daily-report]
 schedule = "0 6,7 * * *"
 
+[functions.admin-address-confirmation-reminders]
+schedule = "*/15 * * * *"
+
 [functions.admin-lead-reactivation]
 schedule = "*/5 * * * *"
 
