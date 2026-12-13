@@ -1,4 +1,15 @@
 {
+  "El alumno no ha añadido ningún comentario.": "The student has not added a comment.",
+  "Comentario del alumno": "Student’s comment",
+  "Ver comentario del alumno sobre {0}": "View the student’s comment on {0}",
+  "No se pudo subir el documento. Vuelve a intentarlo.": "The document could not be uploaded. Try again.",
+  "Puedes subir el documento sin añadir un comentario.": "You can upload the document without adding a comment.",
+  "Añade cualquier aclaración sobre este documento…": "Add any clarification about this document…",
+  "Comentario para tu asesor (opcional)": "Comment for your advisor (optional)",
+  "Archivo del documento": "Document file",
+  "Subir documento": "Upload document",
+  "En caso de DESISTIMIENTO UNILATERAL del CLIENTE porque decida cancelar o posponer el proceso, sea cual fuere el motivo, deberá notificarlo mediante correo electrónico. Si los servicios de gestión documental y preparación de las matrículas se han iniciado ya, se deberá abonar el 100% del segundo pago. Si sólo se han realizado los servicios de orientación personalizada para la elección del plan de matrículas del estudiante, se deberán abonar el 75% de los honorarios correspondientes al segundo pago, devengados por los servicios prestados de asesoramiento personalizado y orientación, aunque aún no haya sido tramitada la matrícula en la universidad.": "In the event of UNILATERAL WITHDRAWAL by the CLIENT because they decide to cancel or postpone the process, for any reason whatsoever, they must give notice by email. If document management services and preparation of enrollments have already begun, 100% of the second payment must be paid. If only personalized guidance services for choosing the student's enrollment plan have been provided, 75% of the fees corresponding to the second payment must be paid, earned for the personalized advice and guidance services provided, even if enrollment at the university has not yet been processed.",
+  "Desistimiento unilateral del cliente": "Unilateral withdrawal by the client",
   "Reportar problema": "Report a problem",
   "No se ha podido validar tu acceso a RobinJr.": "We could not verify your access to Robin Jr.",
   "No tienes una cuenta activa en Robin Community.": "You do not have an active Robin Community account.",
@@ -1788,5 +1799,9 @@
   "Contactar con Soporte": "Contact Support",
   "Importes y estados de tu suscripción y facturación.": "Your subscription and billing amounts and statuses.",
   "Llamadas con asesor": "Advisor calls",
+  "Información sobre {0}": "Information about {0}",
+  "Descripción del documento": "Document description",
+  "Descripción de {0}": "Description of {0}",
+  "Descripción pendiente.": "Description not yet available.",
   "Para corregir tus datos personales o contractuales, contacta con el equipo desde Soporte.": "To correct your personal or contract details, contact the team through Support."
 }

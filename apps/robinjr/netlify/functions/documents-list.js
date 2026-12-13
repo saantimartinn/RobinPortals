@@ -3,6 +3,7 @@
  * GET /api/admin/documents?user_id=...          admin: documentos de ese cliente
  */
 const { getSupabase } = require('../../lib/supabase');
+const { listDocumentCatalogue, describeDocuments } = require('../../../../packages/student-documents/document-descriptions.cjs');
 const { readSessionFromEvent } = require('../../lib/auth');
 const { getSessionUser } = require('../../lib/session-user');
 const { isApplicationAdmin } = require('../../lib/authorization');
@@ -18,6 +19,10 @@ exports.handler = async (event) => {
     const { data: u } = await getSessionUser(sb, session, 'id, email, username, role');
     if (!u) return json({ error: 'unauthorized' }, { statusCode: 401 });
     const isAdmin = isApplicationAdmin(u);
+    if (event.queryStringParameters?.catalogue === '1') {
+      if (!isAdmin) return json({ error: 'forbidden' }, { statusCode: 403 });
+      return json({ catalogue: await listDocumentCatalogue(sb) });
+    }
 
     let target_uid = u.id;
     const qUserId = event.queryStringParameters && event.queryStringParameters.user_id;
@@ -32,14 +37,15 @@ exports.handler = async (event) => {
         'id', 'user_id', 'name', 'required', 'status', 'uploaded_at', 'validated_at',
         'rejection_reason', 'source', 'created_at', 'file_path',
         'template_path', 'file_filename', 'file_mime', 'template_filename', 'template_mime', 'deadline',
-        'uploaded_by', 'validated_by',
+        'uploaded_by', 'validated_by', 'student_comment',
       ].join(', '))
       .eq('user_id', target_uid)
       .order('created_at', { ascending: true });
     if (error) throw error;
 
     // Las listas no devuelven binarios ni URLs; sólo flags de existencia.
-    const minimal = (docs || []).map((d) => {
+    const catalogue = await listDocumentCatalogue(sb);
+    const minimal = describeDocuments(docs, catalogue).map((d) => {
       const { file_path, template_path, ...rest } = d;
       return {
         ...rest,

@@ -49,10 +49,17 @@ const PAYMENT_DEFAULTS = [
   { type: 'p', text: 'Asimismo, transcurrido el plazo de pago establecido sin que El Cliente haya satisfecho las cantidades adeudadas, PROJECT ROBIN STUDENTS MOBILITY S.L. podrá reclamar judicial o extrajudicialmente la deuda y, en cumplimiento de la normativa vigente, podrá comunicar los datos relativos al impago a sistemas comunes de información crediticia o registros de morosidad, siempre que se cumplan los requisitos legales aplicables.' },
 ];
 
+const DESISTIMIENTO_UNILATERAL = {
+  type: 'p',
+  text: "En caso de DESISTIMIENTO UNILATERAL del CLIENTE porque decida cancelar o posponer el proceso, sea cual fuere el motivo, deberá notificarlo mediante correo electrónico. Si los servicios de gestión documental y preparación de las matrículas se han iniciado ya, se deberá abonar el 100% del segundo pago. Si sólo se han realizado los servicios de orientación personalizada para la elección del plan de matrículas del estudiante, se deberán abonar el 75% de los honorarios correspondientes al segundo pago, devengados por los servicios prestados de asesoramiento personalizado y orientación, aunque aún no haya sido tramitada la matrícula en la universidad.",
+};
+
 const FORMA_PAGO_ADMISSIONS = [
   ...FORMA_PAGO_BASE,
   { type: 'p', text: 'Cada pago deberá efectuarse en los plazos establecidos según el progreso de los servicios, salvo disputa formal. El primer pago será un requisito indispensable para iniciar la prestación de los servicios. El segundo pago será obligatorio tras la confirmación de que las aplicaciones han sido enviadas. El tercer pago será requerido tras la notificación de aceptación en al menos una universidad.' },
   ...PAYMENT_DEFAULTS,
+  { type: 'h3', text: 'Desistimiento unilateral del cliente' },
+  DESISTIMIENTO_UNILATERAL,
 ];
 
 const FORMA_PAGO_SERVICE = [
@@ -328,7 +335,7 @@ const MENTORIA = transitionContract({
     'Si El Cliente cancela el servicio antes de iniciarse la primera reunión, se reembolsará el 70 % del importe abonado.',
     'Si el servicio ya ha comenzado, entendiéndose como tal la primera reunión o interacción efectiva, no se realizará reembolso del pago de la mentoría.',
     'Si el alumno no inicia finalmente su experiencia en Países Bajos por motivos personales, el servicio se considerará prestado en la parte correspondiente al acompañamiento y asesoramiento, debiéndose abonar el importe íntegro.',
-  ] }],
+  ] }, DESISTIMIENTO_UNILATERAL],
   finalBlocks: [
     { type: 'h2', text: '11. Acompañamiento durante el primer año' },
     { type: 'p', text: 'PROJECT ROBIN STUDENTS MOBILITY S.L. ofrecerá acompañamiento en Países Bajos, en aspectos de adaptación, orientación práctica y resolución de dudas, hasta el 14 de septiembre de 2027. A partir del 15 de septiembre de 2027, la continuidad de este acompañamiento quedará integrada en el programa de suscripción ROBIN y requerirá una suscripción activa.' },

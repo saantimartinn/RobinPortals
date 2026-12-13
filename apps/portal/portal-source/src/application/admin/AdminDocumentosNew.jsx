@@ -1,5 +1,9 @@
 // Admin workspace module for admin documentos new; AdminPortal composes these views.
+import { DocumentCommentButton } from "../../../../../../packages/student-documents/DocumentDialogs.jsx";
 import { useState, useEffect, useRef } from "react";
+import { DocumentInfo } from "../../../../../../packages/student-documents/DocumentInfo.jsx";
+import { DocumentDescriptionField } from "../../../../../../packages/student-documents/DocumentDescriptionField.jsx";
+import catalogueHelpers from "../../../../../../packages/student-documents/document-catalogue.cjs";
 import { FileText, UploadCloud, Download, Eye, Plus, Trash2, Loader2, BookOpen } from "lucide-react";
 import { Badge, Btn, Card, CardContent, CardHeader } from "../../ui.jsx";
 import { statusLabel, formatDocumentDeadline, groupStudentDocumentsByCareer, documentNameSuggestions } from "../documents/document-utils.js";
@@ -7,7 +11,7 @@ import { UniversitySelect } from "../careers/UniversitySelect.jsx";
 import { universityOptions } from "../careers/universities.js";
 import { CareerRequirementsTimeline } from "../careers/CareerRequirementsTimeline.jsx";
 import { DocumentDeadlineSelect } from '../documents/DocumentDeadlineSelect.jsx';
-import { documentsGet, adminDocumentsList, adminDocumentsReview, adminDocumentsAdd, adminDocumentsDelete, adminCareersListAll, adminUniversitiesList } from "../../api.js";
+import { documentsGet, adminDocumentsList, adminDocumentCatalogue, adminDocumentsReview, adminDocumentsAdd, adminDocumentsDelete, adminCareersListAll, adminUniversitiesList } from "../../api.js";
 
 export function AdminDocumentosNew({ client }) {
   const currentClient = useRef(client.id);
@@ -22,6 +26,8 @@ export function AdminDocumentosNew({ client }) {
   const [busyId, setBusyId] = useState(null);
 
   const [newName, setNewName] = useState("");
+  const [catalogue, setCatalogue] = useState([]);
+  const [newDescription, setNewDescription] = useState("");
   const [newUniversity, setNewUniversity] = useState("");
   const [independent, setIndependent] = useState(true);
   const [newType, setNewType] = useState("document");
@@ -35,9 +41,10 @@ export function AdminDocumentosNew({ client }) {
     if (client.id !== currentClient.current) return;
     setLoading(true); setError("");
     try {
-      const [res, careerState, universityState] = await Promise.all([adminDocumentsList(client.id), adminCareersListAll(client.id), adminUniversitiesList()]);
+      const [res, careerState, universityState, catalogueState] = await Promise.all([adminDocumentsList(client.id), adminCareersListAll(client.id), adminUniversitiesList(), adminDocumentCatalogue()]);
       if (client.id !== currentClient.current) return;
       setDocs(res.documents || []);
+      setCatalogue(catalogueState.catalogue || []);
       setEvents(res.events || []);
       setUniversities(universityOptions([...(careerState.templates || []), ...(universityState.universities || []).map(item => ({ university: item.name }))]));
       const assigned = new Set(careerState.assigned_template_ids || []);
@@ -54,20 +61,22 @@ export function AdminDocumentosNew({ client }) {
     finally { setBusyId(null); }
   }
   async function addCustom() {
+    if (missingDescription) return;
     if (!newName.trim() || (!newDeadline && (isEvent || !newNoDeadline)) || (!independent && !newUniversity)) return;
     setBusyId("new"); setError(""); setSuccess("");
     try {
-      const payload = { user_id: client.id, name: newName.trim(), type: newType, required: newRequired,
+      const payload = { user_id: client.id, name: newName.trim(), type: newType, required: newRequired, description: newDescription,
         scope: independent ? "independent" : "university", ...(!independent ? { university: newUniversity } : {}),
         deadline: !isEvent && newNoDeadline ? null : newDeadline, no_deadline: !isEvent && newNoDeadline };
       const result = await adminDocumentsAdd(payload, isEvent ? null : newTemplate);
       if (client.id !== currentClient.current) return;
       setNewName(""); setNewRequired(true); setNewTemplate(null);
+      setNewDescription("");
       setNewDeadline(""); setNewNoDeadline(false);
       await refresh();
       if (client.id !== currentClient.current) return;
       setSuccess(result.scope === "university" ? `Requisito guardado en ${result.university}. Carreras actualizadas: ${result.careers_updated}. Solicitudes nuevas para alumnos: ${result.documents_created}. Los requisitos que ya existían se han conservado.` : `${isEvent ? "Evento" : "Documento"} añadido solo a este alumno.`);
-    } catch (e) { setError(e.message === "edit_conflict" ? "Los requisitos han cambiado mientras guardabas. Recarga y vuelve a intentarlo." : e.message || "Error."); }
+    } catch (e) { setError(e.message === 'document_description_required' ? 'Añade una descripción para el documento nuevo antes de guardarlo.' : e.message === "edit_conflict" ? "Los requisitos han cambiado mientras guardabas. Recarga y vuelve a intentarlo." : e.message || "Error."); }
     finally { setBusyId(null); }
   }
   async function delDoc(d) {
@@ -91,6 +100,8 @@ export function AdminDocumentosNew({ client }) {
   }
 
   const { groups, ungrouped } = groupStudentDocumentsByCareer(docs, careers);
+  const missingDescription = !isEvent && !catalogueHelpers.findDocumentType(catalogue, newName, { university: newUniversity }) && !newDescription.trim();
+  const suggestions = [...new Set([...documentNameSuggestions(newUniversity), ...catalogue.map(item => item.name)])];
   const documentGroups = [
     ...groups.map(group => ({ ...group, key: group.career.id })),
     ...(ungrouped.length ? [{ key: "general", label: "Documentos generales / sin carrera", documents: ungrouped }] : []),
@@ -115,10 +126,11 @@ export function AdminDocumentosNew({ client }) {
             <UniversitySelect value={newUniversity} options={universities} disabled={independent || loading || busyId === "new"} onChange={setNewUniversity} />
             <p className="text-xs text-slate-500">{independent ? "Se añadirá solo a este alumno, sin universidad ni carrera." : "Se guardará para todas las carreras actuales y futuras de esta universidad. Los alumnos con esas carreras recibirán el nuevo requisito."}</p>
             <label className="block text-sm text-slate-700">{isEvent ? "Nombre del evento" : "Nombre del documento"}
-              <input value={newName} onChange={event => setNewName(event.target.value)} list={isEvent ? undefined : "admin-document-names"}
+              <input value={newName} onChange={event => { setNewName(event.target.value); setNewDescription(''); }} list={isEvent ? undefined : "admin-document-names"}
                 placeholder={isEvent ? "Nombre del evento" : "Nombre oficial del documento"} className="mt-1 block w-full rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-sm" />
-              <datalist id="admin-document-names">{documentNameSuggestions(newUniversity).map(name => <option key={name} value={name} />)}</datalist>
+              <datalist id="admin-document-names">{suggestions.map(name => <option key={name} value={name} />)}</datalist>
             </label>
+            {!isEvent && <DocumentDescriptionField name={newName} catalogue={catalogue} value={newDescription} onChange={setNewDescription} context={{ university: newUniversity }} />}
             <div className="flex flex-wrap items-end gap-3">
               <label className="block">
                 <span className="text-xs font-semibold text-slate-500">{isEvent ? "Fecha del evento" : "Deadline"}</span>
@@ -142,7 +154,7 @@ export function AdminDocumentosNew({ client }) {
               </div>
             </label>
             </>}
-            <Btn size="sm" onClick={addCustom} disabled={busyId === "new" || !newName.trim() || (!newDeadline && (isEvent || !newNoDeadline)) || (!independent && !newUniversity)}>
+            <Btn size="sm" onClick={addCustom} disabled={busyId === "new" || missingDescription || !newName.trim() || (!newDeadline && (isEvent || !newNoDeadline)) || (!independent && !newUniversity)}>
               <Plus className="h-3.5 w-3.5" /> {independent ? isEvent ? "Añadir evento" : "Añadir solicitud" : "Añadir a la universidad"}
             </Btn>
           </fieldset>
@@ -188,7 +200,10 @@ export function AdminDocumentosNew({ client }) {
                           {d.source === "admin_custom" && " · custom"}
                         </div>
                       </div>
-                      <Badge tone={info.tone}>{info.label}</Badge>
+                      <div className="flex flex-col items-end gap-1 self-start">
+                        <DocumentInfo name={d.name} description={d.description} />
+                        <Badge tone={info.tone}>{info.label}</Badge>
+                      </div>
                     </div>
                     <div className="flex flex-wrap gap-1 mt-2">
                       {d.has_template && (
@@ -214,6 +229,7 @@ export function AdminDocumentosNew({ client }) {
                         <Trash2 className="h-3.5 w-3.5" />
                       </button>
                     </div>
+                    <div className="mt-3 flex justify-start"><DocumentCommentButton document={d} /></div>
                   </div>
                 );
               })}

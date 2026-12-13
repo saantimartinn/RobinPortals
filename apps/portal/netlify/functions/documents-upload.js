@@ -22,6 +22,9 @@ exports.handler = async (event) => {
 
   const { id, file_path, file_filename, file_mime, file_size } = body;
   if (!id || !file_path) return json({ error: 'missing_fields' }, { statusCode: 400 });
+  if (body.student_comment != null && typeof body.student_comment !== 'string') return json({ error: 'invalid_comment' }, { statusCode: 400 });
+  const studentComment = (body.student_comment || '').trim();
+  if (studentComment.length > 2000) return json({ error: 'comment_too_long' }, { statusCode: 400 });
   const descriptor = storage.uploadDescriptor({
     filename: file_filename,
     contentType: file_mime,
@@ -66,6 +69,7 @@ exports.handler = async (event) => {
       status: 'pending_review',
       uploaded_at: nowIso,
       uploaded_by: isAdmin ? 'admin' : 'client',
+      student_comment: isAdmin ? null : studentComment || null,
       rejection_reason: null,
       validated_at: null,
       validated_by: null,

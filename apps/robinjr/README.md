@@ -37,6 +37,18 @@ Las pruebas se describen en [docs/TESTING.md](docs/TESTING.md). No subir secreto
 - [Entorno](docs/ENVIRONMENT.md): variables de entorno sin valores.
 - [Funciones de frontend/backend](docs/userguide/): recorridos detallados por capa funcional.
 
+## Comentarios en entregas de documentos
+
+Al pulsar «Subir», el alumno elige archivo y puede añadir un comentario opcional
+(de hasta 2.000 caracteres). El comentario se guarda con esa entrega. El asesor
+lo abre desde «Comentario», abajo a la izquierda de cada documento: gris si
+está vacío y rojo si contiene texto. Una entrega nueva sustituye el comentario
+anterior; retirar el archivo en Portal del Alumno también lo elimina.
+
+Antes de publicar, aplicar `supabase/migrations/202612130003_student_document_comments.sql`
+en la base de este portal. El endpoint de Admin que usa la base de Portal del
+Alumno reutiliza esa misma columna.
+
 ## Apps relacionadas
 
 - [Robin Admin](../admin/README.md): panel interno, CRM administrativo y finanzas.

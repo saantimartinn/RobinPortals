@@ -21,7 +21,9 @@ function setup({ user = actor, authenticated = true, origin = true, seed = {} } 
   };
   vm.runInNewContext(readFileSync(filename, 'utf8'), { module, exports: module.exports, console, require: name => mocks[name] || localRequire(name) }, { filename });
   const call = async (body, method = 'POST') => {
-    const response = await module.exports.handler({ httpMethod: method, body: JSON.stringify(body), headers: {} });
+    const described = body && Array.isArray(body.required_docs) ? { ...body, required_docs: body.required_docs.map(item =>
+      item && typeof item === 'object' && !Array.isArray(item) ? { description: 'Documento necesario para esta universidad.', ...item } : item) } : body;
+    const response = await module.exports.handler({ httpMethod: method, body: JSON.stringify(described), headers: {} });
     return { status: response.statusCode, data: JSON.parse(response.body) };
   };
   return { db, verified, call };

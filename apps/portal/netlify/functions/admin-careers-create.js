@@ -3,6 +3,7 @@
  * Body: { name, university, city, required_docs: [{name, required, template_path?, template_filename?, template_mime?, template_size?}] }
  */
 const { getSupabase } = require('../../lib/supabase');
+const { listDocumentCatalogue, registerDocumentType } = require('../../../../packages/student-documents/document-descriptions.cjs');
 const storage = require('../../lib/storage');
 const { readSessionFromEvent } = require('../../lib/auth');
 const { isApplicationAdmin, normalizeEmail } = require('../../lib/authorization');
@@ -94,6 +95,10 @@ exports.handler = async (event) => {
       required_docs.push(doc);
     }
 
+    const catalogue = await listDocumentCatalogue(sb);
+    for (const [index, raw] of rawRequirements.entries()) {
+      if (required_docs[index].type !== 'event') await registerDocumentType(sb, required_docs[index], raw.description, catalogue);
+    }
     const query = templateId
       ? sb.from('career_templates').update({ name, university, city, required_docs }).eq('id', templateId)
       : sb.from('career_templates').insert({ name, university, city, required_docs, created_by: adminEmail });
@@ -178,6 +183,7 @@ exports.handler = async (event) => {
     }
     return json({ ok: true, template: data, documents_created: documentsCreated, documents_updated: documentsUpdated, documents_removed: documentsRemoved });
   } catch (e) {
+    if (e.statusCode === 400) return json({ error: e.message }, { statusCode: 400 });
     console.error('admin-careers-create error', e);
     return serverError(e);
   }

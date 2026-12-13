@@ -1,7 +1,9 @@
 import { getLocale, t, useLocale } from "../../../../../packages/i18n/react.jsx";
+import { DocumentInfo } from "../../../../../packages/student-documents/DocumentInfo.jsx";
 // Portal view or navigation module for client sections; the application shell owns session state.
 import React, { useEffect, useRef, useState } from "react";
 import "../../../../../packages/student-documents/documents.css";
+import { DocumentUploadDialog } from "../../../../../packages/student-documents/DocumentDialogs.jsx";
 import { BookOpen, CalendarDays, CheckCircle2, ChevronDown, CreditCard, Download, Eye, FileText, Loader2, MapPin, Shield, UploadCloud, X } from "lucide-react";
 import { Badge, Btn, Card, CardContent, CardHeader } from "../ui.jsx";
 import { SOFT, GOLD, NAVY } from "../theme.js";
@@ -224,6 +226,7 @@ export function DocumentosCliente() {
   const [error, setError] = useState("");
   const [careerError, setCareerError] = useState("");
   const [uploadingId, setUploadingId] = useState(null);
+  const [uploadRequest, setUploadRequest] = useState(null);
 
   async function refresh() {
     setLoading(true); setError("");
@@ -242,13 +245,13 @@ export function DocumentosCliente() {
   }
   useEffect(() => { refresh(); }, []);
 
-  async function upload(doc, file) {
+  async function upload(doc, file, comment) {
     if (!file) return;
     setUploadingId(doc.id); setError("");
     try {
-      await documentsUpload(doc.id, file);
+      await documentsUpload(doc.id, file, comment);
       await refresh();
-    } catch (e) { setError(e.message || "Error al subir."); }
+    } catch (e) { setError(e.message || "Error al subir."); throw e; }
     finally { setUploadingId(null); }
   }
   async function downloadTemplate(doc) {
@@ -279,7 +282,6 @@ export function DocumentosCliente() {
   function renderDoc({ document: d, careerNames, deadline }, groupKey) {
     const dueDate = formatDocumentDeadline(deadline);
     const info = statusLabel(d.status);
-    const inputId = `upload-input-${groupKey}-${d.id}`;
     return (
       <div key={`${groupKey}-${d.id}`} className="student-document-card rounded-xl border border-slate-100 px-3 py-2.5" data-document-state={d.status}>
         <div className="flex items-center justify-between gap-2">
@@ -300,7 +302,10 @@ export function DocumentosCliente() {
               </div>
             )}
           </div>
-          <Badge tone={info.tone}>{t(info.label)}</Badge>
+          <div className="flex flex-col items-end gap-1 self-start">
+            <DocumentInfo name={d.name} description={d.description} />
+            <Badge tone={info.tone}>{t(info.label)}</Badge>
+          </div>
         </div>
         <div className="flex flex-wrap gap-1 mt-2">
           {d.has_template && (
@@ -309,8 +314,7 @@ export function DocumentosCliente() {
           )}
           {(d.status === "required" || d.status === "rejected") && (
             <>
-              <input id={inputId} type="file" className="hidden" onChange={(e) => { const f = e.target.files?.[0]; if (f) upload(d, f); e.target.value = ""; }} />
-              <Btn size="sm" disabled={uploadingId === d.id} onClick={() => document.getElementById(inputId)?.click()}>
+              <Btn size="sm" disabled={uploadingId === d.id} onClick={() => setUploadRequest(d)}>
                 {uploadingId === d.id ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <UploadCloud className="h-3.5 w-3.5" />}{t("Subir")}</Btn>
             </>
           )}
@@ -366,6 +370,7 @@ export function DocumentosCliente() {
           )}
         </CardContent>
       </Card>
+      {uploadRequest && <DocumentUploadDialog document={uploadRequest} onUpload={(file, comment) => upload(uploadRequest, file, comment)} onClose={() => setUploadRequest(null)} />}
     </div>
   );
 }

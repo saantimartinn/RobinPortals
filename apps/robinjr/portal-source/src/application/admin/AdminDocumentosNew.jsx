@@ -1,9 +1,13 @@
 // Admin workspace module for admin documentos new; AdminPortal composes these views.
+import { DocumentCommentButton } from "../../../../../../packages/student-documents/DocumentDialogs.jsx";
 import { useState, useEffect } from "react";
+import { DocumentInfo } from "../../../../../../packages/student-documents/DocumentInfo.jsx";
+import { DocumentDescriptionField } from "../../../../../../packages/student-documents/DocumentDescriptionField.jsx";
+import catalogueHelpers from "../../../../../../packages/student-documents/document-catalogue.cjs";
 import { CalendarDays, FileText, UploadCloud, Download, Eye, Plus, Trash2, Loader2 } from "lucide-react";
 import { Badge, Btn, Card, CardContent, CardHeader, Field } from "../../ui.jsx";
 import { statusLabel } from "../documents/document-utils.js";
-import { documentsGet, adminDocumentsList, adminDocumentsReview, adminDocumentsAdd, adminDocumentsDelete, adminDocumentsSetDeadline } from "../../api.js";
+import { documentsGet, adminDocumentsList, adminDocumentCatalogue, adminDocumentsReview, adminDocumentsAdd, adminDocumentsDelete, adminDocumentsSetDeadline } from "../../api.js";
 
 export function AdminDocumentosNew({ client }) {
   const [docs, setDocs] = useState([]);
@@ -12,6 +16,9 @@ export function AdminDocumentosNew({ client }) {
   const [busyId, setBusyId] = useState(null);
 
   const [newName, setNewName] = useState("");
+  const [catalogue, setCatalogue] = useState([]);
+  const [newDescription, setNewDescription] = useState("");
+  const missingDescription = !catalogueHelpers.findDocumentType(catalogue, newName) && !newDescription.trim();
   const [newDeadline, setNewDeadline] = useState("");
   const [newRequired, setNewRequired] = useState(true);
   const [newTemplate, setNewTemplate] = useState(null);
@@ -20,7 +27,8 @@ export function AdminDocumentosNew({ client }) {
   async function refresh() {
     setLoading(true); setError("");
     try {
-      const res = await adminDocumentsList(client.id);
+      const [res, catalogueState] = await Promise.all([adminDocumentsList(client.id), adminDocumentCatalogue()]);
+      setCatalogue(catalogueState.catalogue || []);
       setDocs(res.documents || []);
       setDeadlines(Object.fromEntries((res.documents || []).map((doc) => [doc.id, doc.deadline || ""])));
     } catch (e) { setError(e.message || "Error."); }
@@ -35,14 +43,15 @@ export function AdminDocumentosNew({ client }) {
     finally { setBusyId(null); }
   }
   async function addCustom() {
-    if (!newName.trim() || !newDeadline) return;
+    if (!newName.trim() || !newDeadline || missingDescription || loading) return;
     setBusyId("new");
     try {
-      const payload = { user_id: client.id, name: newName.trim(), required: newRequired, deadline: newDeadline };
+      const payload = { user_id: client.id, name: newName.trim(), description: newDescription, required: newRequired, deadline: newDeadline };
       await adminDocumentsAdd(payload, newTemplate);
       setNewName(""); setNewDeadline(""); setNewRequired(true); setNewTemplate(null);
+      setNewDescription("");
       await refresh();
-    } catch (e) { setError(e.message || "Error."); }
+    } catch (e) { setError(e.message === 'document_description_required' ? 'Añade una descripción para el documento nuevo antes de guardarlo.' : e.message || "Error."); }
     finally { setBusyId(null); }
   }
   async function saveDeadline(doc) {
@@ -78,8 +87,13 @@ export function AdminDocumentosNew({ client }) {
       <Card>
         <CardHeader title="Pedir documento al alumno" subtitle="Asigna una fecha límite y, si hace falta, adjunta una plantilla" icon={UploadCloud} />
         <CardContent className="space-y-3">
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-            <Field label="Nombre del documento" value={newName} onChange={setNewName} placeholder="Carta de motivación" />
+          <div className="space-y-3">
+            <label className="block text-sm text-slate-700">Nombre del documento
+              <input value={newName} onChange={event => { setNewName(event.target.value); setNewDescription(''); }} list="jr-document-names"
+                placeholder="Nombre oficial del documento" className="mt-1 block w-full rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-sm" />
+              <datalist id="jr-document-names">{catalogue.map(item => <option key={item.name_key} value={item.name} />)}</datalist>
+            </label>
+            <DocumentDescriptionField name={newName} catalogue={catalogue} value={newDescription} onChange={setNewDescription} />
             <Field label="Fecha límite" type="date" value={newDeadline} onChange={setNewDeadline} />
           </div>
           <label className="flex items-center gap-2 text-sm text-slate-700">
@@ -92,7 +106,7 @@ export function AdminDocumentosNew({ client }) {
               <input type="file" className="hidden" onChange={(e) => setNewTemplate(e.target.files?.[0] || null)} />
             </div>
           </label>
-          <Btn size="sm" onClick={addCustom} disabled={busyId === "new" || !newName.trim() || !newDeadline}>
+          <Btn size="sm" onClick={addCustom} disabled={loading || busyId === "new" || missingDescription || !newName.trim() || !newDeadline}>
             <Plus className="h-3.5 w-3.5" /> Añadir solicitud con fecha
           </Btn>
         </CardContent>
@@ -125,7 +139,10 @@ export function AdminDocumentosNew({ client }) {
                           {d.source === "admin_custom" && " · custom"}
                         </div>
                       </div>
-                      <Badge tone={info.tone}>{info.label}</Badge>
+                      <div className="flex flex-col items-end gap-1 self-start">
+                        <DocumentInfo name={d.name} description={d.description} />
+                        <Badge tone={info.tone}>{info.label}</Badge>
+                      </div>
                     </div>
                     <div className="flex flex-wrap gap-1 mt-2">
                       <label className="flex items-center gap-2 text-xs text-slate-600 mr-2">
@@ -159,6 +176,7 @@ export function AdminDocumentosNew({ client }) {
                         <Trash2 className="h-3.5 w-3.5" />
                       </button>
                     </div>
+                    <div className="mt-3 flex justify-start"><DocumentCommentButton document={d} /></div>
                   </div>
                 );
               })}

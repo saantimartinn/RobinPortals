@@ -1,10 +1,24 @@
-import { useId } from 'react';
+import { useId, useEffect, useState } from 'react';
+import { adminDocumentCatalogue } from '../../api.js';
+import { DocumentDescriptionField } from '../../../../../../packages/student-documents/DocumentDescriptionField.jsx';
+import catalogueHelpers from '../../../../../../packages/student-documents/document-catalogue.cjs';
 import { Trash2 } from 'lucide-react';
 import { newCareerRequirement, documentNameSuggestions } from '../documents/document-utils.js';
 import { DocumentDeadlineSelect } from '../documents/DocumentDeadlineSelect.jsx';
 
-export function RequirementsEditor({ requirements, setRequirements, university = '', disabled = false, label = 'Requerimientos' }) {
+export function RequirementsEditor({ requirements, setRequirements, university = '', careerName = '', disabled = false, label = 'Requerimientos', onValidityChange }) {
   const listId = useId();
+  const [catalogue, setCatalogue] = useState([]);
+  const [catalogueState, setCatalogueState] = useState('loading');
+  useEffect(() => {
+    let active = true;
+    adminDocumentCatalogue().then(result => { if (active) { setCatalogue(result.catalogue || []); setCatalogueState('ready'); } })
+      .catch(() => { if (active) setCatalogueState('error'); });
+    return () => { active = false; };
+  }, []);
+  const invalidDescription = requirements.some(item => item.type !== 'event' && item.name.trim()
+    && !catalogueHelpers.findDocumentType(catalogue, item.name, { university, careerName }) && !item.description?.trim());
+  useEffect(() => { onValidityChange?.(catalogueState === 'ready' && !invalidDescription); }, [catalogueState, invalidDescription, onValidityChange]);
   function setDocField(i, k, v) {
     setRequirements((arr) => arr.map((d, idx) => idx === i ? { ...d, [k]: v } : d));
   }
@@ -32,7 +46,9 @@ export function RequirementsEditor({ requirements, setRequirements, university =
   function clearTemplate(i) {
     setRequirements((arr) => arr.map((d, idx) => idx === i ? { ...d, template_file: null, template_path: null, template_filename: null, template_mime: null } : d));
   }
-  return <fieldset disabled={disabled} aria-label={label} className="min-w-0">
+  return <fieldset disabled={disabled || catalogueState !== 'ready'} aria-label={label} className="min-w-0">
+    {catalogueState === 'loading' && <p role="status" className="text-xs text-slate-500">Cargando descripciones…</p>}
+    {catalogueState === 'error' && <p role="alert" className="text-sm text-rose-700">No se pudieron cargar las descripciones. Recarga antes de guardar.</p>}
     <div className="space-y-2">
       {requirements.map((d, i) => (
         <div key={i} className="rounded-xl border border-slate-100 bg-white px-3 py-2.5 space-y-2">
@@ -42,10 +58,15 @@ export function RequirementsEditor({ requirements, setRequirements, university =
               <option value="document">Documento</option>
               <option value="event">Evento</option>
             </select>
-            <input aria-label={d.type === "event" ? "Nombre del evento" : "Nombre del documento"} value={d.name} onChange={(e) => setDocField(i, "name", e.target.value)}
+            <div className="min-w-0 space-y-2"><input aria-label={d.type === "event" ? "Nombre del evento" : "Nombre del documento"} value={d.name} onChange={(e) => {
+              setRequirements(arr => arr.map((item, index) => index === i ? { ...item, name: e.target.value, description: '' } : item));
+            }}
               list={d.type === "event" ? undefined : listId}
               placeholder={d.type === "event" ? "Nombre del evento" : "Nombre del documento"}
-              className="flex-1 rounded-lg border border-slate-200 bg-slate-50 px-3 py-1.5 text-sm" />
+              className="w-full rounded-lg border border-slate-200 bg-slate-50 px-3 py-1.5 text-sm" />
+              {d.type !== 'event' && <DocumentDescriptionField name={d.name} catalogue={catalogue} value={d.description}
+                onChange={value => setDocField(i, 'description', value)} context={{ university, careerName }} />}
+            </div>
             <div className="space-y-1.5">
               {d.type === 'event' ? <input type="date" value={d.deadline || ''} onChange={(e) => setDocField(i, 'deadline', e.target.value)}
                 aria-label={`Deadline de ${d.name || 'requerimiento'}`} className="w-full rounded-lg border border-slate-200 bg-slate-50 px-3 py-1.5 text-sm" />
@@ -87,6 +108,6 @@ export function RequirementsEditor({ requirements, setRequirements, university =
         <button type="button" onClick={addEvent} className="text-xs text-slate-500 hover:text-slate-800 underline">+ Añadir evento</button>
       </div>
     </div>
-    <datalist id={listId}>{documentNameSuggestions(university).map(name => <option key={name} value={name} />)}</datalist>
+    <datalist id={listId}>{[...new Set([...documentNameSuggestions(university), ...catalogue.map(item => item.name)])].map(name => <option key={name} value={name} />)}</datalist>
   </fieldset>;
 }

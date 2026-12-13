@@ -49,7 +49,7 @@ function setup({ actor = admin, target = student, origin = true, authenticated =
       .then(response => ({ status: response.statusCode, data: JSON.parse(response.body) }));
   }
   return { db, copies, removed, verified,
-    add: fields => handler('admin-documents-add', actor, { user_id: target.id, name: 'Nuevo requisito', no_deadline: true, ...fields }),
+    add: fields => handler('admin-documents-add', actor, { user_id: target.id, name: 'Nuevo requisito', description: 'Documento necesario para la solicitud.', no_deadline: true, ...fields }),
     list: caller => handler('documents-list', caller, null, 'GET', caller.role === 'client' ? {} : { user_id: target.id }),
     remove: (id, caller = actor) => handler('admin-documents-delete', caller, { id, type: 'event' }),
   };

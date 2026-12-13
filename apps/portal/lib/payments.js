@@ -17,6 +17,7 @@ const {
   isLatamClient,
   splitEqual,
 } = require('../shared/financial-config.cjs');
+const { syncAssignedCareerCount } = require('../../../packages/payments/assigned-careers.cjs');
 
 function latamPlanWithPaidAmounts(planRows, existingRows) {
   const paidByInstallment = new Map(
@@ -52,6 +53,7 @@ function latamPlanWithPaidAmounts(planRows, existingRows) {
  * la cuota ya esté pagada.
  */
 async function ensurePayments(sb, user) {
+  user.num_carreras = await syncAssignedCareerCount(sb, user);
   // Los datos internacionales pueden no venir en algunos read models. Se
   // completan aquí para aplicar de forma consistente precio y fiscalidad LATAM.
   let hasEuId = user.has_eu_id;

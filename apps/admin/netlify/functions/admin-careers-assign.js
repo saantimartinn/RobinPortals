@@ -10,6 +10,18 @@ const { isApplicationAdmin, normalizeEmail } = require('../../lib/authorization'
 const { json, methodNotAllowed, parseJsonBody, serverError, verifyOrigin } = require('../../lib/http');
 const { selectMissingRequiredDocs, planUnassignedCareerDocuments } = require('../../lib/career-documents');
 const { documentRequirements } = require('../../lib/career-requirements');
+const { syncAssignedCareerCount } = require('../../../../packages/payments/assigned-careers.cjs');
+
+async function syncCareerPayments(sb, userId) {
+  await syncAssignedCareerCount(sb, { id: userId });
+  const { data: user, error } = await sb.from('users')
+    .select('id, email, tipo, origin, pais, num_carreras, has_eu_id, contract_signed, contract_data, pago_completed, pago_completed_at, pago_data')
+    .eq('id', userId).single();
+  if (error) throw error;
+  if (!user) throw new Error('user_not_found');
+  await require('../../lib/payments').ensurePayments(sb, user);
+  await require('../../lib/integration-sync').syncGoogleSheets(sb, userId);
+}
 
 exports.handler = async (event) => {
   if (event.httpMethod !== 'POST') return methodNotAllowed(['POST']);
@@ -47,6 +59,7 @@ exports.handler = async (event) => {
     if (action === 'unassign') {
       const { error: unassignError } = await sb.from('client_careers').delete().eq('user_id', user_id).eq('career_template_id', ctid);
       if (unassignError) throw unassignError;
+      await syncCareerPayments(sb, user_id);
       const { data: remainingAssignments, error: assignmentsError } = await sb
         .from('client_careers').select('career_template_id').eq('user_id', user_id);
       if (assignmentsError) throw assignmentsError;
@@ -83,12 +96,16 @@ exports.handler = async (event) => {
 
     // asignar (idempotente)
     const { data: existing } = await sb.from('client_careers').select('id').eq('user_id', user_id).eq('career_template_id', ctid).maybeSingle();
-    if (existing) return json({ ok: true, already_assigned: true });
+    if (existing) {
+      await syncCareerPayments(sb, user_id);
+      return json({ ok: true, already_assigned: true });
+    }
 
     const { error: e1 } = await sb.from('client_careers').insert({
       user_id, career_template_id: ctid, assigned_by: adminEmail,
     });
     if (e1) throw e1;
+    await syncCareerPayments(sb, user_id);
 
     // crear documentos requeridos
     const { data: tpl } = await sb.from('career_templates').select('*').eq('id', ctid).single();

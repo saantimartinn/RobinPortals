@@ -28,7 +28,8 @@ function setup(seed = {}) {
     save: async payload => {
       const response = await module.exports.handler({
         httpMethod: 'POST', headers: {},
-        body: JSON.stringify({ name: 'Business', university: 'Universidad de ejemplo', ...payload }),
+        body: JSON.stringify({ name: 'Business', university: 'Universidad de ejemplo', ...payload,
+          required_docs: payload.required_docs?.map(item => ({ description: 'Documento de la solicitud.', ...item })) }),
       });
       return { status: response.statusCode, body: JSON.parse(response.body) };
     },

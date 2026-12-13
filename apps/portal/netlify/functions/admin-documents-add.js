@@ -5,6 +5,7 @@ const { canManageClient } = require('../../lib/client-access');
  * Añade un requisito independiente al alumno o lo propaga a las carreras de una universidad.
  */
 const { getSupabase } = require('../../lib/supabase');
+const { registerDocumentType } = require('../../../../packages/student-documents/document-descriptions.cjs');
 const storage = require('../../lib/storage');
 const { readSessionFromEvent } = require('../../lib/auth');
 const { isApplicationAdmin } = require('../../lib/authorization');
@@ -85,6 +86,7 @@ exports.handler = async (event) => {
       }
     }
 
+    const documentType = type === 'document' ? await registerDocumentType(sb, canonical, body.description) : null;
     if (body.scope === 'university') {
       const result = await addUniversityRequirement(sb, admin, university, {
         ...canonical, type, required: !!required, deadline, no_deadline: noDeadline,
@@ -113,7 +115,7 @@ exports.handler = async (event) => {
       await storage.removeObject(sb, template_path);
       throw error;
     }
-    return json({ ok: true, document: data });
+    return json({ ok: true, document: { ...data, description: documentType.description } });
   } catch (e) {
     if (e.code === '40001') return json({ error: 'edit_conflict' }, { statusCode: 409 });
     if (e.statusCode === 400) return json({ error: e.message }, { statusCode: 400 });

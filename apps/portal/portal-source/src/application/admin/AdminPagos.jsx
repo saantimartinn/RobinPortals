@@ -5,7 +5,7 @@ import { GOLD, NAVY } from "../../theme.js";
 import { Btn, Card, CardContent, CardHeader, Field } from "../../ui.jsx";
 import { daysBetween, eur, PaymentStatusBadge, paymentTitle } from "../payments/payment-utils.jsx";
 import { Factura } from "../payments/InvoiceReceipt.jsx";
-import { adminPaymentsList, adminPaymentsUnlock, adminPaymentsSetAmount, adminPaymentsSetCarreras, adminPaymentsAdd, adminPaymentsDelete } from "../../api.js";
+import { adminPaymentsList, adminPaymentsUnlock, adminPaymentsSetAmount, adminPaymentsAdd, adminPaymentsDelete } from "../../api.js";
 import financialConfig from "../../../../shared/financial-config.cjs";
 
 const { APPLICATION_TOTALS, isLatamClient } = financialConfig;
@@ -61,15 +61,6 @@ export function AdminPagos({ client }) {
       setError(e.message || "No se pudo desbloquear.");
     } finally { setBusyId(null); }
   }
-  async function setCarreras(n) {
-    setBusyId("carreras"); setError("");
-    try {
-      await adminPaymentsSetCarreras(client.id, n);
-      await refresh();
-    } catch (e) {
-      setError(e.message || "No se pudo guardar.");
-    } finally { setBusyId(null); }
-  }
   async function addExtra() {
     const amt = Number(String(xAmount).replace(",", "."));
     if (xPreset === "custom" && !xConcept.trim()) { setXErr("Indica el concepto del pago."); return; }
@@ -118,23 +109,23 @@ export function AdminPagos({ client }) {
     <div className="space-y-5">
       {tipo === "general" && !esInternacional && (
         <Card>
-          <CardHeader title="Paquete contratado" subtitle="Solo para Pack General · ajusta el número de carreras" icon={BookOpen} />
+          <CardHeader title="Paquete contratado" subtitle="Se actualiza automáticamente según las carreras asignadas por el asesor" icon={BookOpen} />
           <CardContent>
             <div className="grid grid-cols-3 gap-2">
               {[1, 2, 3].map((n) => {
                 const sel = num === n;
-            const prices = Object.fromEntries(Object.entries(APPLICATION_TOTALS.general).map(([key, value]) => [key, `${Number(value).toLocaleString("es-ES")} €`]));
+                const prices = Object.fromEntries(Object.entries(APPLICATION_TOTALS.general).map(([key, value]) => [key, `${Number(value).toLocaleString("es-ES")} €`]));
                 return (
-                  <button key={n} onClick={() => setCarreras(n)}
-                    disabled={busyId === "carreras"}
-                    className="rounded-xl border px-3 py-3 text-sm text-left transition disabled:opacity-50"
+                  <div key={n} data-career-package={n} data-selected={sel}
+                    className="rounded-xl border px-3 py-3 text-sm text-left"
                     style={sel ? { background: NAVY, color: "#FEFBE5", borderColor: NAVY } : { background: "#FFFDF5", color: "#4E5979", borderColor: "#EDECDB" }}>
                     <div className="font-bold">{n} {n === 1 ? "carrera" : "carreras"}</div>
                     <div className={`text-xs ${sel ? "text-white/70" : "text-slate-400"}`}>{prices[n]} · total</div>
-                  </button>
+                  </div>
                 );
               })}
             </div>
+            <p className="mt-3 text-xs text-slate-500">Si hay más de 3 carreras asignadas, se aplica el paquete de 3 carreras.</p>
           </CardContent>
         </Card>
       )}

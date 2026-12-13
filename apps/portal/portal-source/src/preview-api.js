@@ -1,5 +1,6 @@
 // Browser-side preview api helper used by the application.
 const PREVIEW_HOSTS = new Set(["localhost", "127.0.0.1"]);
+import documentCatalogue from '../../../../packages/student-documents/document-catalogue.cjs';
 
 const previewClient = {
   id: "preview-client-1",
@@ -138,6 +139,12 @@ export async function getLocalPreviewResponse(method, url) {
   if (path === "/api/admin/clients" || path === "/api/admin/clients/all") return { active: true, data: { clients: previewClients } };
   if (path === "/api/admin/dashboard") return { active: true, data: { clients: previewClients, payments: [], documents: previewDocuments, bookings: previewBookings, activity: [], tasks: [], team: [] } };
   if (path === "/api/documents") return { active: true, data: { documents: previewDocuments } };
+  if (path === '/api/admin/documents' && new URLSearchParams(url.split('?')[1]).get('catalogue') === '1') {
+    const names = [...new Set([...documentCatalogue.documentNameSuggestions(), ...previewDocuments.map(doc => doc.name)])];
+    return { active: true, data: { catalogue: names.map(name => ({ name_key: documentCatalogue.documentTypeKey(name), name, description: '' })) } };
+  }
+  if (path === '/api/admin/documents') return { active: true, data: { documents: previewDocuments, events: [] } };
+  if (path === '/api/admin/universities') return { active: true, data: { universities: [] } };
   if (path === "/api/careers" && url.includes("all=1")) return { active: true, data: { templates: [previewCareer], assigned_template_ids: [previewCareer.id] } };
   if (path === "/api/careers") return { active: true, data: { careers: [previewCareer] } };
   if (path === "/api/payments") return { active: true, data: { user: previewUser("client"), payments: [] } };

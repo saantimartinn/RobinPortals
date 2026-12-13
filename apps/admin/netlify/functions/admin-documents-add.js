@@ -5,6 +5,7 @@ const { canManageClient } = require('../../lib/client-access');
  * Crea una solicitud de documento custom para el alumno, opcionalmente con plantilla.
  */
 const { getSupabase } = require('../../lib/supabase');
+const { registerDocumentType } = require('../../../../packages/student-documents/document-descriptions.cjs');
 const storage = require('../../lib/storage');
 const { readSessionFromEvent } = require('../../lib/auth');
 const { isApplicationAdmin } = require('../../lib/authorization');
@@ -52,8 +53,9 @@ exports.handler = async (event) => {
       }
     }
 
+    const documentType = await registerDocumentType(sb, { name }, body.description);
     const { data, error } = await sb.from('documents').insert({
-      user_id: target.id, name: String(name).trim(), required: !!required,
+      user_id: target.id, name: documentType.name, required: !!required,
       status: 'required', source: 'admin_custom',
       template_path,
       template_filename: template_filename || null,
@@ -63,8 +65,9 @@ exports.handler = async (event) => {
       await storage.removeObject(sb, template_path);
       throw error;
     }
-    return json({ ok: true, document: data });
+    return json({ ok: true, document: { ...data, description: documentType.description } });
   } catch (e) {
+    if (e.statusCode === 400) return json({ error: e.message }, { statusCode: 400 });
     return serverError(e);
   }
 };

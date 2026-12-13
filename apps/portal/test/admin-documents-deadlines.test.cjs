@@ -31,7 +31,7 @@ function setup(actor = admin, client = student, seed = {}) {
     db,
     add: async fields => {
       const response = await handler('admin-documents-add')({ httpMethod: 'POST', headers: {},
-        body: JSON.stringify({ user_id: client.id, name: 'Carta adicional', required: true, ...fields }) });
+        body: JSON.stringify({ user_id: client.id, name: 'Carta adicional', description: 'Documento adicional de la solicitud.', required: true, ...fields }) });
       return { status: response.statusCode, body: JSON.parse(response.body) };
     },
     list: async uid => {

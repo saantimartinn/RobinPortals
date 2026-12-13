@@ -1,0 +1,8 @@
+.document-info { display: grid; place-items: center; flex-shrink: 0; width: 36px; height: 36px; padding: 0; color: #da761c; background: transparent; border: 0; cursor: pointer; border-radius: 6px; }
+.document-info:hover { background: #fff3e5; }
+.document-info:focus-visible { outline: 2px solid #da761c; outline-offset: 2px; }
+.document-description-field { display: block; min-width: 0; color: #475569; font-size: 13px; line-height: 1.6; }
+.document-description-field > span { font-weight: 600; }
+.document-description-field > p { margin: 4px 0 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+.document-description-field textarea { display: block; width: 100%; box-sizing: border-box; margin-top: 6px; padding: 10px 12px; border: 1px solid #cbd5e1; border-radius: 8px; background: #f8fafc; color: #0f172a; font: inherit; resize: vertical; }
+.document-description-field textarea:focus { outline: 2px solid #da761c; outline-offset: 1px; }

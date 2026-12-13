@@ -33,7 +33,7 @@ exports.handler = async event => {
     const { data: updated, error } = await sb.from('documents').update({
       file_path: null, file_filename: null, file_mime: null,
       uploaded_at: null, uploaded_by: null, validated_at: null, validated_by: null,
-      rejection_reason: null, status: 'required',
+      rejection_reason: null, student_comment: null, status: 'required',
     }).eq('id', id).eq('file_path', document.file_path).select('id').maybeSingle();
     if (error) throw error;
     if (!updated) return json({ error: 'document_changed' }, { statusCode: 409 });

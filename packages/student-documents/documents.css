@@ -63,6 +63,27 @@
 @media (prefers-reduced-motion: reduce) {
   .student-document-chevron svg { transition: none; }
 }
+.document-dialog { width:min(560px,calc(100vw - 32px)); max-height:calc(100dvh - 40px); overflow:auto; padding:24px; border:1px solid #dfe1e7; border-radius:16px; background:#fffdf5; color:#2d3a64; box-shadow:0 12px 50px #0003; }
+.document-dialog::backdrop { background:#17213980; }
+.document-dialog-heading { display:flex; align-items:flex-start; justify-content:space-between; gap:16px; margin-bottom:22px; }
+.document-dialog-heading h2 { margin:0; font-size:20px; font-weight:700; }
+.document-dialog-heading p { margin:6px 0 0; color:#687088; font-size:14px; overflow-wrap:anywhere; }
+.document-dialog-close { flex-shrink:0; border:0; padding:4px; background:transparent; color:#687088; }
+.document-upload-form { display:grid; gap:14px; }
+.document-upload-form label { display:grid; gap:8px; font-size:14px; font-weight:600; }
+.document-upload-form input,.document-upload-form textarea { width:100%; min-width:0; padding:10px 12px; border:1px solid #d1d5db; border-radius:9px; background:white; color:#2d3a64; font:inherit; font-weight:400; }
+.document-upload-form textarea { resize:vertical; }
+.document-dialog-hint { display:flex; justify-content:space-between; gap:12px; margin:0; color:#687088; font-size:12px; }
+.document-dialog-hint span { flex-shrink:0; }
+.document-dialog-error { margin:0; padding:10px; border-radius:8px; background:#fff1f2; color:#be123c; font-size:14px; }
+.document-dialog-actions { display:flex; flex-wrap:wrap; justify-content:flex-end; gap:8px; margin-top:12px; }
+.document-dialog-actions button { display:inline-flex; align-items:center; justify-content:center; gap:8px; padding:9px 14px; border:1px solid #d1d5db; border-radius:9px; background:white; color:#2d3a64; font-size:14px; font-weight:600; }
+.document-dialog-actions .document-dialog-primary { background:#2d3a64; border-color:#2d3a64; color:white; }
+.document-dialog button:disabled,.document-dialog input:disabled,.document-dialog textarea:disabled { opacity:.55; cursor:wait; }
+.document-comment-button { display:inline-flex; align-items:center; gap:6px; padding:7px 10px; border:1px solid #d1d5db; border-radius:8px; background:#f1f3f5; color:#4b5563; font-size:12px; font-weight:600; }
+.document-comment-button.has-comment { background:#be123c; border-color:#be123c; color:white; }
+.document-comment-button:focus-visible,.document-dialog button:focus-visible { outline:2px solid #2d3a64; outline-offset:3px; }
+.document-comment-text { margin:0; padding:14px; border:1px solid #e5e7eb; border-radius:10px; background:white; white-space:pre-wrap; overflow-wrap:anywhere; font-size:14px; line-height:1.6; }
 .student-document-progress {
   display: inline-flex;
   align-items: center;

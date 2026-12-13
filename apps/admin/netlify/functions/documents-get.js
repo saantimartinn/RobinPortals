@@ -4,6 +4,7 @@
  * - admin puede pedir cualquiera
  */
 const { getSupabase } = require('../../lib/supabase');
+const { listDocumentCatalogue, describeDocuments } = require('../../../../packages/student-documents/document-descriptions.cjs');
 const storage = require('../../lib/storage');
 const { readSessionFromEvent } = require('../../lib/auth');
 const { isApplicationAdmin, ownsRecord } = require('../../lib/authorization');
@@ -26,7 +27,7 @@ exports.handler = async (event) => {
       'id', 'user_id', 'name', 'required', 'status', 'uploaded_at', 'validated_at',
       'rejection_reason', 'source', 'created_at', 'career_template_id', 'file_path',
       'template_path', 'file_filename', 'file_mime', 'template_filename', 'template_mime',
-      'uploaded_by', 'validated_by',
+      'uploaded_by', 'validated_by', 'student_comment',
     ].join(', ');
     const { data: d, error } = await sb.from('documents').select(fields).eq('id', id).single();
     if (error || !d) return json({ error: 'not_found' }, { statusCode: 404 });
@@ -39,7 +40,7 @@ exports.handler = async (event) => {
     if (d.template_path) {
       out.template_url = await storage.signedUrl(sb, d.template_path, { download: d.template_filename || undefined });
     }
-    return json({ document: out });
+    return json({ document: describeDocuments([out], await listDocumentCatalogue(sb))[0] });
   } catch (e) {
     return serverError(e);
   }

@@ -1,4 +1,5 @@
 const { getSupabase } = require('../../lib/supabase');
+const { listDocumentCatalogue, registerDocumentType } = require('../../../../packages/student-documents/document-descriptions.cjs');
 const { readSessionFromEvent } = require('../../lib/auth');
 const { isApplicationAdmin, normalizeEmail } = require('../../lib/authorization');
 const { json, methodNotAllowed, parseJsonBody, serverError, verifyOrigin } = require('../../lib/http');
@@ -61,6 +62,10 @@ exports.handler = async (event) => {
       }
       required_docs.push(requirement);
     }
+    const catalogue = await listDocumentCatalogue(sb);
+    for (const [index, raw] of body.required_docs.entries()) {
+      if (required_docs[index].type !== 'event') await registerDocumentType(sb, required_docs[index], raw.description, catalogue);
+    }
     const updated_at = new Date(Math.max(Date.now(), Date.parse(previous?.updated_at || '') + 1 || 0)).toISOString();
     const row = { name, name_key: nameKey(name), required_docs, updated_at };
     const query = id ? sb.from('university_templates').update(row).eq('id', id).eq('updated_at', previous.updated_at)
@@ -70,5 +75,8 @@ exports.handler = async (event) => {
     if (error) throw error;
     if (!data) return json({ error: 'edit_conflict' }, { statusCode: 409 });
     return json({ university: data });
-  } catch (error) { return serverError(error, 'admin.universities'); }
+  } catch (error) {
+    if (error.statusCode === 400) return json({ error: error.message }, { statusCode: 400 });
+    return serverError(error, 'admin.universities');
+  }
 };

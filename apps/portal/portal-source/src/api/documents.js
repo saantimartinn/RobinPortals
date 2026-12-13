@@ -5,11 +5,12 @@ import { cancelDirectUpload, uploadFileDirect } from "./uploads.js";
 
 // ----- DOCUMENTOS -----
 export async function documentsList() { return api.get("/api/documents"); }
+export async function adminDocumentCatalogue() { return api.get('/api/admin/documents?catalogue=1'); }
 export async function documentsGet(id) { return api.get("/api/documents/get?id=" + encodeURIComponent(id)); }
 export async function documentsRemoveFile(id, uploadedAt) {
   return api.post('/api/documents/remove-file', { id, uploaded_at: uploadedAt || null });
 }
-export async function documentsUpload(documentId, file) {
+export async function documentsUpload(documentId, file, comment = '') {
   const upload = await uploadFileDirect(file, { purpose: "document", document_id: documentId });
   return api.post("/api/documents/upload", {
     id: documentId,
@@ -17,6 +18,7 @@ export async function documentsUpload(documentId, file) {
     file_filename: upload.filename,
     file_mime: upload.mime,
     file_size: upload.size,
+    student_comment: comment,
   });
 }
 export async function adminDocumentsList(userId) { return api.get("/api/admin/documents?user_id=" + encodeURIComponent(userId)); }

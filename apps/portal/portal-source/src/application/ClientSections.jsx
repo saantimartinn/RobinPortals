@@ -1,7 +1,9 @@
 import { getLocale, t, useLocale } from "../../../../../packages/i18n/react.jsx";
 // Portal view or navigation module for client sections; the application shell owns session state.
 import React, { useEffect, useState } from "react";
+import { DocumentInfo } from "../../../../../packages/student-documents/DocumentInfo.jsx";
 import "../../../../../packages/student-documents/documents.css";
+import { DocumentUploadDialog } from "../../../../../packages/student-documents/DocumentDialogs.jsx";
 import { BookOpen, CalendarDays, CheckCircle2, ChevronDown, CreditCard, Download, Eye, FileText, Loader2, Shield, Trash2, UploadCloud } from "lucide-react";
 import { Badge, Btn, Card, CardContent, CardHeader } from "../ui.jsx";
 import { SOFT, GOLD, NAVY } from "../theme.js";
@@ -187,6 +189,7 @@ export function DocumentosCliente() {
   const [error, setError] = useState("");
   const [careerError, setCareerError] = useState("");
   const [fileAction, setFileAction] = useState(null);
+  const [uploadRequest, setUploadRequest] = useState(null);
 
   async function refresh() {
     setLoading(true); setError("");
@@ -206,15 +209,16 @@ export function DocumentosCliente() {
   }
   useEffect(() => { refresh(); }, []);
 
-  async function upload(doc, file) {
+  async function upload(doc, file, comment) {
     if (!file || fileAction) return;
     setFileAction({ id: doc.id, type: 'upload' }); setError("");
     try {
-      await documentsUpload(doc.id, file);
+      await documentsUpload(doc.id, file, comment);
       await refresh();
     } catch (e) {
       if (e.status === 409) await refresh();
       setError(e.status === 409 ? "El archivo ha cambiado. Revisa la entrega actual y vuelve a intentarlo." : e.message || "Error al subir.");
+      throw e;
     }
     finally { setFileAction(null); }
   }
@@ -258,7 +262,6 @@ export function DocumentosCliente() {
   function renderDoc({ document: d, careerNames, deadline, noDeadline }, groupKey) {
     const dueDate = formatDocumentDeadline(deadline);
     const info = statusLabel(d.status);
-    const inputId = `upload-input-${groupKey}-${d.id}`;
     return (
       <div key={`${groupKey}-${d.id}`} className="student-document-card rounded-xl border border-slate-100 px-3 py-2.5" data-document-state={d.status}>
         <div className="flex items-center justify-between gap-2">
@@ -281,15 +284,17 @@ export function DocumentosCliente() {
               </div>
             )}
           </div>
-          <Badge tone={info.tone}>{t(info.label)}</Badge>
+          <div className="flex flex-col items-end gap-1 self-start">
+            <DocumentInfo name={d.name} description={d.description} />
+            <Badge tone={info.tone}>{t(info.label)}</Badge>
+          </div>
         </div>
         <div className="flex flex-wrap gap-1 mt-2">
           {d.has_template && (
             <Btn variant="secondary" size="sm" onClick={() => downloadTemplate(d)}>
               <Download className="h-3.5 w-3.5" />{t(" Plantilla")}</Btn>
           )}
-          <input id={inputId} type="file" className="hidden" aria-label={t("Subir archivo para {0}", [d.name])} disabled={!!fileAction} onChange={(e) => { const f = e.target.files?.[0]; if (f) upload(d, f); e.target.value = ""; }} />
-          <Btn size="sm" disabled={!!fileAction} onClick={() => document.getElementById(inputId)?.click()}>
+          <Btn size="sm" disabled={!!fileAction} onClick={() => setUploadRequest(d)}>
             {fileAction?.id === d.id && fileAction.type === 'upload' ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <UploadCloud className="h-3.5 w-3.5" />}{t(d.has_file ? "Sustituir archivo" : "Subir")}</Btn>
           {d.has_file && (
             <>
@@ -349,6 +354,7 @@ export function DocumentosCliente() {
         </CardContent>
       </Card>
       <CareerRequirementsTimeline careers={careerError ? [] : careers} events={events} eventsOnly title="Mis eventos" />
+      {uploadRequest && <DocumentUploadDialog document={uploadRequest} onUpload={(file, comment) => upload(uploadRequest, file, comment)} onClose={() => setUploadRequest(null)} />}
     </div>
   );
 }

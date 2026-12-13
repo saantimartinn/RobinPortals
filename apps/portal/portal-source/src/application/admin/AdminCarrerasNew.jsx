@@ -33,7 +33,8 @@ export function AdminCarrerasNew({ client }) {
   const [cDocs, setCDocs] = useState(() => buildDefaultDocs(initLevel));
   const [editingId, setEditingId] = useState(null);
   const [busy, setBusy] = useState(false);
-  const invalidRequirements = cDocs.some((item) => !item.name.trim() || (!item.deadline && !item.no_deadline));
+  const [validDescriptions, setValidDescriptions] = useState(false);
+  const invalidRequirements = !validDescriptions || cDocs.some((item) => !item.name.trim() || (!item.deadline && !item.no_deadline));
   const universityReference = {
     maastricht: 'https://www.maastrichtuniversity.nl/additional-subject-requirements',
     eindhoven: 'https://www.tue.nl/en/education/become-a-tue-student/admission-and-enrollment/documents-for-admission',
@@ -255,7 +256,7 @@ export function AdminCarrerasNew({ client }) {
             {universityReference && <a href={universityReference} target="_blank" rel="noreferrer" className="mt-2 inline-block text-xs text-slate-600 underline">Consultar los requisitos de la universidad</a>}
           </div>
           <div className="text-xs font-semibold text-slate-600 ">Requerimientos de la carrera</div>
-          <RequirementsEditor requirements={cDocs} setRequirements={setCDocs} university={cUni} disabled={busy} label="Requerimientos de la carrera" />
+          <RequirementsEditor requirements={cDocs} setRequirements={setCDocs} university={cUni} careerName={cName} disabled={busy} label="Requerimientos de la carrera" onValidityChange={setValidDescriptions} />
           <div className="flex justify-end">
             <Btn onClick={create} disabled={busy || !cName.trim() || !cUni.trim() || invalidRequirements}>
               {editingId ? <Pencil className="h-3.5 w-3.5" /> : <Plus className="h-3.5 w-3.5" />} {editingId ? "Guardar cambios" : "Crear carrera"}
@@ -277,7 +278,8 @@ function UniversityDialog({ template, onSaved, onClose, returnRef }) {
   const [requirements, setRequirements] = useState(() => (template?.required_docs || []).map(normalizeCareerRequirement));
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
-  const invalid = requirements.some(item => !item.name.trim() || (!item.deadline && !item.no_deadline));
+  const [validDescriptions, setValidDescriptions] = useState(false);
+  const invalid = !validDescriptions || requirements.some(item => !item.name.trim() || (!item.deadline && !item.no_deadline));
   useEffect(() => {
     const dialog = dialogRef.current;
     dialog.showModal();
@@ -297,7 +299,7 @@ function UniversityDialog({ template, onSaved, onClose, returnRef }) {
       <p className="admin-picker-hint">Añade los documentos y eventos propios de esta universidad. Se cargarán en las nuevas carreras; las carreras ya creadas conservarán sus requisitos.</p>
       <label className="admin-transfer-field">Nombre de la universidad<input autoFocus required maxLength={180} readOnly={!!template} disabled={busy} value={name} onChange={(event) => setName(event.target.value)} className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-sm" /></label>
       <h3 className="text-sm font-semibold">Requisitos propios de la universidad</h3>
-      <RequirementsEditor requirements={requirements} setRequirements={setRequirements} university={name} disabled={busy} label="Requisitos propios de la universidad" />
+      <RequirementsEditor requirements={requirements} setRequirements={setRequirements} university={name} disabled={busy} label="Requisitos propios de la universidad" onValidityChange={setValidDescriptions} />
       {error && <p role="alert" className="text-sm text-rose-700">{error}</p>}
       <div className="admin-note-actions"><Btn type="button" variant="secondary" disabled={busy} onClick={onClose}>Cancelar</Btn><Btn type="submit" disabled={busy || invalid || !name.trim()}>{busy ? 'Guardando…' : 'Guardar universidad'}</Btn></div>
     </form>

@@ -86,6 +86,28 @@ Los documentos ofrecen el día 15 de noviembre, diciembre, enero, febrero,
 marzo y abril del ciclo correspondiente, además de «Sin deadline». Las fechas
 antiguas se conservan al editar y los eventos mantienen su calendario libre.
 
+## Carreras y pagos
+
+El número de carreras del paquete se sincroniza con las asignaciones del asesor:
+1 carrera, 2 carreras o un máximo de 3. Se actualiza al asignar o quitar carreras y
+al consultar o calcular los pagos, también para alumnos ya existentes. Antes de
+la primera asignación se conserva el paquete inicial. Las cuotas pagadas y los
+importes personalizados mantienen las reglas de protección existentes.
+Cada asignación o retirada recalcula las cuotas antes de actualizar las dos
+pestañas de CASH; los fallos de Google Sheets usan la cola de reintentos existente.
+
+## Comentarios en entregas de documentos
+
+Al pulsar «Subir», el alumno elige archivo y puede añadir un comentario opcional
+(de hasta 2.000 caracteres). El comentario se guarda con esa entrega. El asesor
+lo abre desde «Comentario», abajo a la izquierda de cada documento: gris si
+está vacío y rojo si contiene texto. Una entrega nueva sustituye el comentario
+anterior; retirar el archivo en Portal del Alumno también lo elimina.
+
+Antes de publicar, aplicar `supabase/migrations/202612130003_student_document_comments.sql`
+en la base de este portal. El endpoint de Admin que usa la base de Portal del
+Alumno reutiliza esa misma columna.
+
 ## Estado de aplicación de carreras
 
 En la vista del asesor, el botón de cada carrera asignada indica «No aplicada»

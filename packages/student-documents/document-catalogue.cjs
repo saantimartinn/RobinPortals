@@ -201,5 +201,14 @@ function documentNameSuggestions(university = '') {
     ...(profile ? UNIVERSITY_DOCUMENT_NAMES[profile] || [] : Object.values(UNIVERSITY_DOCUMENT_NAMES).flat())])];
 }
 
+function documentTypeKey(name, context = {}) {
+  return nameKey(canonicalDocument({ name }, context).name);
+}
+
+function findDocumentType(catalogue, name, context = {}) {
+  const key = documentTypeKey(name, context);
+  return key ? (catalogue || []).find(item => item.name_key === key) || null : null;
+}
+
 module.exports = { COMMON_DOCUMENT_NAMES, UNIVERSITY_DOCUMENT_NAMES, ADDITIONAL_DOCUMENT_NAMES,
-  nameKey, universityKey, officialDocumentName, canonicalDocument, defaultDocumentNames, defaultCareerRequirements, documentNameSuggestions };
+  nameKey, universityKey, officialDocumentName, canonicalDocument, defaultDocumentNames, defaultCareerRequirements, documentNameSuggestions, documentTypeKey, findDocumentType };

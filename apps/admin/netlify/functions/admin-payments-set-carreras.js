@@ -26,18 +26,16 @@ exports.handler = async (event) => {
     if (!isAdmin) return json({ error: 'forbidden' }, { statusCode: 403 });
     if (!await canManageClient(sb, admin, user_id)) return json({ error: 'client_not_assigned' }, { statusCode: 403 });
 
-    const { error: e1 } = await sb.from('users').update({ num_carreras: num }).eq('id', user_id);
-    if (e1) throw e1;
-
     const { data: u, error: eUser } = await sb.from('users')
       .select('id, tipo, origin, num_carreras, has_eu_id, contract_signed, contract_data, pago_completed, pago_completed_at, pago_data')
       .eq('id', user_id).single();
     if (eUser || !u) return json({ error: 'user_not_found', detail: eUser && eUser.message }, { statusCode: 404 });
+    // Compatibility endpoint: assigned careers now determine the package.
     const rows = await ensurePayments(sb, u);
 
     // Reflejar el cliente en la hoja de control de pagos (best-effort, no bloquea).
     await require('../../lib/integration-sync').syncGoogleSheets(sb, user_id);
-    return json({ ok: true, num_carreras: num, payments: rows });
+    return json({ ok: true, num_carreras: u.num_carreras, payments: rows });
   } catch (e) {
     console.error('admin-payments-set-carreras error', e);
     return serverError(e);

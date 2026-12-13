@@ -9,6 +9,7 @@
  */
 
 const { applicationPlan: plan, applicationPlanForUser, splitEqual } = require('../shared/financial-config.cjs');
+const { syncAssignedCareerCount } = require('../../../packages/payments/assigned-careers.cjs');
 
 function isPaymentAnnulled(payment) {
   return Boolean(payment && payment.payment_data && payment.payment_data.annulled_at);
@@ -25,6 +26,7 @@ function effectivePaymentStatus(payment) {
  * la cuota ya esté pagada.
  */
 async function ensurePayments(sb, user) {
+  user.num_carreras = await syncAssignedCareerCount(sb, user);
   // has_eu_id puede no venir en el objeto user (varios endpoints no lo
   // seleccionan). Solo lo necesitamos para 'otros'; lo cargamos si falta.
   let hasEuId = user.has_eu_id;
