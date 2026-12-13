@@ -230,3 +230,7 @@ body,.work,.page{background:#FFFDF5!important}
 @media(max-width:560px){.meta-campaign-range{width:100%;display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}.meta-campaign-range input{width:100%}.meta-page .meta-banner{align-items:flex-start;flex-wrap:wrap}.meta-page .meta-banner>div{min-width:0;overflow-wrap:anywhere}}
 
 .lead-course-status{display:block;margin-top:.3rem;font-size:.55rem;font-weight:400}
+
+.referral-student-picker{min-width:16rem;padding:.65rem .8rem;border:1px solid #DFDED2;border-radius:.55rem;background:#F7F5E9}.referral-student-picker label{display:flex;flex-direction:column;gap:.35rem;margin:.5rem 0}.referral-student-picker p{font-size:.65rem;line-height:1.5;color:#687088;margin:.5rem 0}.referral-student-picker button{font:inherit;text-decoration:underline}.referral-student-picker input,.referral-student-picker select{width:100%;max-width:100%}
+
+.manual-lead-card{max-height:calc(100dvh - 2rem);overflow-y:auto}

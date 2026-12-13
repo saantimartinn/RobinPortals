@@ -363,12 +363,12 @@ export function AdminApp({ authUser, onLogout }: { authUser: PortalAdmin; onLogo
     hydrateLeads(await adminDataClient.listLeads());
   }
 
-  async function addLead(input: { name: string; email?: string; phone?: string; notes?: string; owner?: string; source?: string }) {
+  async function addLead(input: { name: string; email?: string; phone?: string; notes?: string; owner?: string; source?: string; requestId?: string; referrerStudentId?: string }) {
     const lead = await adminDataClient.createLead(input);
     hydrateLeads([lead, ...crmContacts]);
   }
 
-  async function addLeads(inputs: Array<{ name: string; email?: string; phone?: string; schoolName?: string; area?: string; leadType?: string; lifecycle?: string; taskStatus?: string; heat?: number; campaign?: string; notes?: string; owner?: string; groupName?: string }>) {
+  async function addLeads(inputs: Array<{ name: string; email?: string; phone?: string; schoolName?: string; area?: string; leadType?: string; lifecycle?: string; taskStatus?: string; heat?: number; campaign?: string; notes?: string; owner?: string; groupName?: string; source?: string; requestId?: string; referrerStudentId?: string }>) {
     const leads = await adminDataClient.createLeads(inputs);
     hydrateLeads([...leads, ...crmContacts]);
   }

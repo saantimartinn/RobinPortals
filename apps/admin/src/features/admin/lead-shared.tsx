@@ -40,9 +40,9 @@ export function matchesInboxView(contact: Pick<Contact, "source" | "campaign" | 
   return view === "all" || (contact.country || "Otros") === view;
 }
 
-export type LeadGroupRow = { name: string; email: string; phone: string; schoolName: string; area: string; leadType: string; lifecycle: string; taskStatus: string; heat: string; source: string; campaign: string; notes: string; owner: string };
+export type LeadGroupRow = { name: string; email: string; phone: string; schoolName: string; area: string; leadType: string; lifecycle: string; taskStatus: string; heat: string; source: string; campaign: string; notes: string; owner: string; requestId: string; referrerStudentId: string };
 
-export const emptyLeadGroupRow = (): LeadGroupRow => ({ name: "", email: "", phone: "", schoolName: "", area: "", leadType: "", lifecycle: "", taskStatus: "", heat: "50", source: "", campaign: "", notes: "", owner: "" });
+export const emptyLeadGroupRow = (): LeadGroupRow => ({ name: "", email: "", phone: "", schoolName: "", area: "", leadType: "", lifecycle: "", taskStatus: "", heat: "50", source: "", campaign: "", notes: "", owner: "", requestId: crypto.randomUUID(), referrerStudentId: "" });
 
 export function leadEntryTimestamp(value?: string) {
   const timestamp = value ? new Date(value).getTime() : 0;

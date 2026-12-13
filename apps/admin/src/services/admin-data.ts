@@ -32,6 +32,8 @@ export type RecommenderSession = {
 export type RecommenderHistory = { count: number; latest: RecommenderSession | null };
 export type FutureAcademicYear = "2027-28" | "2028-29";
 export type FutureLead = Contact & { academicYear: FutureAcademicYear; archivedAt: string };
+export type ReferralStudent = { id: string; name: string; email: string };
+export type ReferralInput = { referrerStudentId?: string; requestId?: string };
 type LeadPatch = { course?: LeadCourse; owner?: string; source?: string; category?: LeadCategory | ""; stage?: CrmStage; heat?: number; notes?: string; contactRole?: LeadContactRole | ""; lostAt?: string; lostReason?: LostReason | ""; lostReasonDetail?: string };
 
 function statusFor(stage: CrmStage): Contact["status"] {
@@ -169,10 +171,15 @@ function toContact(row: Record<string, any>): Contact {
   // Website forms only tag Portugal pages; otherwise the form language tells the market.
   const webLang = row.source_payload?.source === "website" || row.source_payload?.created_via === "website_form" ? String(row.source_payload?.lang || "").toLowerCase() : "";
   const country = commentCountry !== "Otros" ? commentCountry : campaign.toLowerCase() === "webinar 21-11" ? "España" : webLang === "es" ? "España" : webLang === "pt" ? "Portugal" : "Otros";
-  return { id: row.id, crmNotes: Array.isArray(row.source_payload?.crm_notes) ? row.source_payload.crm_notes : [], displayId: row.display_id || undefined, name, initials: name.split(/\s+/).slice(0, 2).map((part: string) => part[0] || "").join("").toUpperCase(), email: row.email || fieldValue(fields, /^e?mail$/, /^correo/) || "", phone: row.phone || fieldValue(fields, /phone/, /telefono/, /movil/) || "", country, university: row.school_name || "", course, interest, comment, contactAt: row.contact_at || undefined, contactRole: row.contact_role || undefined, product: "Aplicación", status: statusFor(stage), source, campaign, owner: row.owner_names?.[0] || "", probability: Number(row.heat || 0), nextAction: "", lastContact: row.contact_at || "—", value: 0, tags: [], databaseFields: databaseFieldValues(row), formName, inboxReturnedAt: row.source_payload?.inbox_returned_at || undefined, retargetingReservationAt: row.source_payload?.retargeting_reservation?.received_at || undefined, retargetingReservationEmail: row.source_payload?.retargeting_reservation?.email || undefined, pageUrl: row.source_payload?.source === "website" || eventLandingCampaign ? pageUrl : undefined, category: category as LeadCategory | undefined, heat: Number(row.heat ?? 50), notes: comment, stage, lostAt: row.lost_at || undefined, lostReason: row.source_payload?.lost_reason || undefined, lostReasonDetail: row.source_payload?.lost_reason_detail || undefined, portalAccounts: row.source_payload?.portal_accounts || (row.source_payload?.target_portal && row.source_payload?.target_user_id ? { [row.source_payload.target_portal]: row.source_payload.target_user_id } : {}), createdAt: row.source_created_at || row.created_at || undefined, clientAt: row.inside_at || undefined };
+  return { id: row.id, crmNotes: Array.isArray(row.source_payload?.crm_notes) ? row.source_payload.crm_notes : [], displayId: row.display_id || undefined, name, initials: name.split(/\s+/).slice(0, 2).map((part: string) => part[0] || "").join("").toUpperCase(), email: row.email || fieldValue(fields, /^e?mail$/, /^correo/) || "", phone: row.phone || fieldValue(fields, /phone/, /telefono/, /movil/) || "", country, university: row.school_name || "", course, interest, comment, contactAt: row.contact_at || undefined, contactRole: row.contact_role || undefined, product: "Aplicación", status: statusFor(stage), source, referrerName: row.source_payload?.referral?.student_name, referralKind: row.source_payload?.referral?.kind, campaign, owner: row.owner_names?.[0] || "", probability: Number(row.heat || 0), nextAction: "", lastContact: row.contact_at || "—", value: 0, tags: [], databaseFields: databaseFieldValues(row), formName, inboxReturnedAt: row.source_payload?.inbox_returned_at || undefined, retargetingReservationAt: row.source_payload?.retargeting_reservation?.received_at || undefined, retargetingReservationEmail: row.source_payload?.retargeting_reservation?.email || undefined, pageUrl: row.source_payload?.source === "website" || eventLandingCampaign ? pageUrl : undefined, category: category as LeadCategory | undefined, heat: Number(row.heat ?? 50), notes: comment, stage, lostAt: row.lost_at || undefined, lostReason: row.source_payload?.lost_reason || undefined, lostReasonDetail: row.source_payload?.lost_reason_detail || undefined, portalAccounts: row.source_payload?.portal_accounts || (row.source_payload?.target_portal && row.source_payload?.target_user_id ? { [row.source_payload.target_portal]: row.source_payload.target_user_id } : {}), createdAt: row.source_created_at || row.created_at || undefined, clientAt: row.inside_at || undefined };
 }
 
 export const adminDataClient = {
+  async listReferralStudents(): Promise<ReferralStudent[]> {
+    const response = await apiFetch('/api/admin/crm/leads?action=referral-students', { credentials: 'include' });
+    if (!response.ok) throw new Error('No se pudieron cargar los alumnos del portal.');
+    return (await response.json()).students || [];
+  },
   async returnLeadToInbox(id: string, fromFuture: boolean): Promise<Contact> {
     const response = await apiFetch("/api/admin/crm/leads", { method: "POST", credentials: "include", headers: { "content-type": "application/json" }, body: JSON.stringify({ action: "return_to_inbox", id, fromFuture }) });
     const payload = await response.json().catch(() => ({}));
@@ -285,16 +292,16 @@ export const adminDataClient = {
     if (!response.ok) throw new Error("No se pudieron eliminar los leads seleccionados");
     return { ok: true };
   },
-  async createLead(input: { name: string; email?: string; phone?: string; notes?: string; owner?: string; source?: string }): Promise<Contact> {
+  async createLead(input: ReferralInput & { name: string; email?: string; phone?: string; notes?: string; owner?: string; source?: string }): Promise<Contact> {
     const response = await apiFetch("/api/admin/crm/leads", { method: "POST", credentials: "include", headers: { "content-type": "application/json" }, body: JSON.stringify(input) });
     const payload = await response.json().catch(() => ({}));
-    if (!response.ok) throw new Error(payload.error === "name_required" ? "El nombre es obligatorio" : "No se pudo crear el lead");
+    if (!response.ok) throw new Error(payload.detail || (payload.error === "name_required" ? "El nombre es obligatorio" : "No se pudo crear el lead"));
     return toContact(payload.lead);
   },
-  async createLeads(inputs: Array<{ name: string; email?: string; phone?: string; schoolName?: string; area?: string; leadType?: string; lifecycle?: string; taskStatus?: string; heat?: number; campaign?: string; notes?: string; owner?: string; groupName?: string }>): Promise<Contact[]> {
+  async createLeads(inputs: Array<ReferralInput & { name: string; email?: string; phone?: string; schoolName?: string; area?: string; leadType?: string; lifecycle?: string; taskStatus?: string; heat?: number; campaign?: string; notes?: string; owner?: string; source?: string; groupName?: string }>): Promise<Contact[]> {
     const response = await apiFetch("/api/admin/crm/leads", { method: "POST", credentials: "include", headers: { "content-type": "application/json" }, body: JSON.stringify({ leads: inputs }) });
     const payload = await response.json().catch(() => ({}));
-    if (!response.ok) throw new Error(payload.error === "name_required" ? "Todas las filas completadas necesitan un nombre" : "No se pudo guardar el grupo de leads");
+    if (!response.ok) throw new Error(payload.detail || (payload.error === "name_required" ? "Todas las filas completadas necesitan un nombre" : "No se pudo guardar el grupo de leads"));
     return (payload.leads || []).map(toContact);
   },
   async getCrmEmailWorkspace(): Promise<{ draft: CrmEmailDraft | null; templates: CrmEmailTemplate[] }> {

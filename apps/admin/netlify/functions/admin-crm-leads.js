@@ -7,6 +7,8 @@ const { findAdminForSession } = require('../../lib/admin-auth');
 const { json, methodNotAllowed, serverError, parseJsonBody, verifyOrigin } = require('../../lib/http');
 const { isBlockedLeadName } = require('../../lib/crm-lead-ingest');
 const { resolveCrmOwner, syncCrmIdentity } = require('../../lib/crm-identity');
+const { randomUUID } = require('node:crypto');
+const { listReferralStudents, resolveStudentReferral, assertReferralChoice, grantStudentReferral, grantStudentReferrals } = require('../../lib/student-referrals');
 
 const campaignNameCache = new Map();
 const CAMPAIGN_CACHE_MS = 6 * 60 * 60 * 1000;
@@ -68,6 +70,7 @@ exports.handler = async (event) => {
     const crm = getAdminSupabase();
     const portal = getSupabase();
     if (event.httpMethod === 'GET') {
+      if (event.queryStringParameters?.action === 'referral-students') return json({ students: await listReferralStudents(portal) });
       const { data, error } = await crm.from('crm_leads').select('*')
         .order('source_created_at', { ascending: false, nullsFirst: false })
         .order('created_at', { ascending: false, nullsFirst: false });
@@ -99,6 +102,7 @@ exports.handler = async (event) => {
     if (event.httpMethod === 'POST') {
       const isGroup = Array.isArray(body.leads);
       const inputs = isGroup ? body.leads.slice(0, 200) : [body];
+      if (inputs.some(input => input.source === 'referral') && !verifyOrigin(event)) return json({ error: 'bad_origin' }, { statusCode: 403 });
       if (!inputs.length) return json({ error: 'leads_required' }, { statusCode: 400 });
       if (isGroup && body.leads.length > 200) return json({ error: 'too_many_leads' }, { statusCode: 400 });
       const areas = new Set(['Concreto', 'Psycology', 'Engineering', 'Health', 'International studies', 'Business', 'chemistry']);
@@ -110,9 +114,13 @@ exports.handler = async (event) => {
       if (inputs.some((input) => isBlockedLeadName(String(input.name || '').trim()))) return json({ error: 'blocked_spam_lead' }, { statusCode: 400 });
       const invalidEnum = inputs.some((input) => (input.area && !areas.has(input.area)) || (input.leadType && !leadTypes.has(input.leadType)) || (input.lifecycle && !lifecycles.has(input.lifecycle)) || (input.taskStatus && !taskStatuses.has(input.taskStatus)) || (input.heat != null && (!Number.isFinite(Number(input.heat)) || Number(input.heat) < 0 || Number(input.heat) > 100)));
       if (invalidEnum) return json({ error: 'invalid_lead_fields' }, { statusCode: 400 });
+      if (inputs.some(input => input.source === 'referral' && !input.requestId)) return json({ error: 'referral_request_id_required', detail: 'Vuelve a abrir el formulario para registrar el referido.' }, { statusCode: 400 });
+      const referrals = await Promise.all(inputs.map(input => input.source === 'referral'
+        ? resolveStudentReferral(portal, input.referrerStudentId, input.email) : null));
+      if (inputs.some(input => input.requestId && !/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i.test(input.requestId))) return json({ error: 'invalid_request_id' }, { statusCode: 400 });
       const now = new Date().toISOString();
       const actor = await syncCrmIdentity(crm, admin);
-      const inserts = await Promise.all(inputs.map(async (input) => {
+      const inserts = await Promise.all(inputs.map(async (input, index) => {
         const name = String(input.name || '').trim();
         const email = String(input.email || '').trim().toLowerCase() || null;
         const phone = String(input.phone || '').trim() || null;
@@ -123,6 +131,7 @@ exports.handler = async (event) => {
         const ownerName = String(input.owner || '').trim();
         const owner = ownerName ? await resolveCrmOwner({ portal, crm, ownerName }) : { available: actor.available, user: null };
         const insert = {
+          id: input.requestId || randomUUID(),
           name,
           email, phone, school_name: schoolName,
           area: input.area || null, lead_type: input.leadType || null, lifecycle: input.lifecycle || null, task_status: input.taskStatus || null,
@@ -130,15 +139,46 @@ exports.handler = async (event) => {
           comment: notes, body_text: notes,
           crm_stage: 'Por contactar', owner_names: ownerName ? [ownerName] : [],
           is_test: false,
-          source_payload: { source, created_via: isGroup ? 'manual_group' : 'manual', created_by: admin.id, ...(input.campaign ? { campaign_name: String(input.campaign).trim() } : {}), ...(groupName ? { manual_group: groupName } : {}), ...(schoolName || source === 'schools' ? { form_name: 'colegios' } : {}) },
+          source_payload: { source, created_via: isGroup ? 'manual_group' : 'manual', created_by: admin.id, ...(input.requestId ? { creation_request_id: input.requestId } : {}), ...(referrals[index] ? { referral: referrals[index] } : {}), ...(input.campaign ? { campaign_name: String(input.campaign).trim() } : {}), ...(groupName ? { manual_group: groupName } : {}), ...(schoolName || source === 'schools' ? { form_name: 'colegios' } : {}) },
           source_created_at: now, source_updated_at: now,
         };
         if (actor.available && owner.available) { insert.updated_by_user_id = admin.id; insert.owner_id = owner.user?.id || null; }
         return insert;
       }));
-      const { data, error } = await crm.from('crm_leads').insert(inserts).select('*');
-      if (error) throw error;
-      return isGroup ? json({ leads: data || [] }, { statusCode: 201 }) : json({ lead: data?.[0] }, { statusCode: 201 });
+      const requestedIds = inserts.filter((_, index) => inputs[index].requestId).map(row => row.id);
+      let existingRows = [];
+      if (requestedIds.length) {
+        const existing = await crm.from('crm_leads').select('*').in('id', requestedIds);
+        if (existing.error) throw existing.error;
+        existingRows = existing.data || [];
+      }
+      const existingById = new Map(existingRows.map(row => [row.id, row]));
+      for (const insert of inserts) {
+        const lead = existingById.get(insert.id);
+        if (lead && (lead.source_payload?.creation_request_id !== insert.id || lead.source_payload?.created_by !== admin.id
+          || lead.name !== insert.name || lead.email !== insert.email || lead.source_payload?.source !== insert.source_payload.source
+          || JSON.stringify(lead.source_payload?.referral) !== JSON.stringify(insert.source_payload.referral))) {
+          return json({ error: 'request_conflict', detail: 'Este lead ya se guardó con otros datos. Revísalo en su ficha.' }, { statusCode: 409 });
+        }
+      }
+      const missing = inserts.filter(row => !existingById.has(row.id));
+      if (missing.length) {
+        const inserted = await crm.from('crm_leads').insert(missing).select('*');
+        if (inserted.error?.code === '23505') return json({ error: 'request_conflict', detail: 'Otra petición está guardando estos leads. Reintenta para completar el registro.' }, { statusCode: 409 });
+        if (inserted.error) throw inserted.error;
+        for (const row of inserted.data || []) existingById.set(row.id, row);
+      }
+      const saved = inserts.map(row => existingById.get(row.id));
+      try {
+        const credits = await grantStudentReferrals(portal, saved, admin);
+        for (const lead of saved) {
+          const credit = credits.find(item => item.crm_lead_id === lead.id);
+          if (credit) lead.referral_credit = credit;
+        }
+      } catch (_) {
+        return json({ error: 'referral_credit_pending', detail: 'Los leads están guardados, pero falta aplicar el descuento. Reintenta guardar para completarlo sin duplicar los leads.' }, { statusCode: 503 });
+      }
+      return isGroup ? json({ leads: saved }, { statusCode: 201 }) : json({ lead: saved[0] }, { statusCode: 201 });
     }
     if (event.httpMethod === 'DELETE') {
       const ids = Array.isArray(body.ids) ? body.ids.filter(Boolean).slice(0, 200) : (body.id ? [body.id] : []);
@@ -148,6 +188,8 @@ exports.handler = async (event) => {
       return json({ ok: true, deleted: ids.length });
     }
     if (!body.id || !body.patch || typeof body.patch !== 'object') return json({ error: 'invalid_request' }, { statusCode: 400 });
+    if (body.patch.source_payload && Object.prototype.hasOwnProperty.call(body.patch.source_payload, 'referral')) return json({ error: 'invalid_referral_mutation' }, { statusCode: 400 });
+    let referralToGrant = null;
     const lostReason = body.patch.lost_reason == null ? '' : String(body.patch.lost_reason).trim().toLowerCase();
     const lostReasonDetail = body.patch.lost_reason_detail == null ? '' : String(body.patch.lost_reason_detail).trim();
     if (body.patch.crm_stage === 'Lost') {
@@ -162,10 +204,17 @@ exports.handler = async (event) => {
       return json({ error: 'invalid_course', detail: 'Selecciona 1º de Bachillerato, 2º de Bachillerato u Otros.' }, { statusCode: 400 });
     }
     if (body.patch.source !== undefined || body.patch.lost_reason !== undefined || body.patch.lost_reason_detail !== undefined || body.patch.course !== undefined) {
-      const { data: current, error: currentError } = await crm.from('crm_leads').select('source_payload').eq('id', body.id).single();
+      const { data: current, error: currentError } = await crm.from('crm_leads').select('source_payload,email').eq('id', body.id).single();
       if (currentError) throw currentError;
       body.patch.source_payload = { ...(current?.source_payload || {}) };
       if (body.patch.source !== undefined) body.patch.source_payload.source = String(body.patch.source || '').trim().toLowerCase() || 'manual';
+      if (body.patch.source === 'referral') {
+        if (!verifyOrigin(event)) return json({ error: 'bad_origin' }, { statusCode: 403 });
+        const referral = await resolveStudentReferral(portal, body.patch.referrer_student_id, current.email);
+        await assertReferralChoice(portal, body.id, referral);
+        body.patch.source_payload.referral = referral;
+        referralToGrant = referral;
+      }
       if (body.patch.lost_reason !== undefined) body.patch.source_payload.lost_reason = lostReason || null;
       if (body.patch.lost_reason_detail !== undefined) body.patch.source_payload.lost_reason_detail = lostReasonDetail || null;
       if (body.patch.course !== undefined) body.patch.source_payload.course = body.patch.course;
@@ -187,8 +236,12 @@ exports.handler = async (event) => {
     }
     const { data, error } = await crm.from('crm_leads').update(update).eq('id', body.id).select('*').single();
     if (error) throw error;
+    if (referralToGrant?.kind === 'student') {
+      await grantStudentReferral(portal, data, referralToGrant, admin);
+    }
     return json({ lead: data });
   } catch (error) {
+    if (error.referralCode) return json({ error: error.referralCode, detail: error.detail }, { statusCode: 400 });
     console.error('admin-crm-leads error', error);
     return serverError(error);
   }
