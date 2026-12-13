@@ -86,6 +86,16 @@ Los documentos ofrecen el día 15 de noviembre, diciembre, enero, febrero,
 marzo y abril del ciclo correspondiente, además de «Sin deadline». Las fechas
 antiguas se conservan al editar y los eventos mantienen su calendario libre.
 
+## Estado de aplicación de carreras
+
+En la vista del asesor, el botón de cada carrera asignada indica «No aplicada»
+(rojo con cruz) o «Aplicada» (verde con tick). Al pulsarlo se guarda
+`client_careers.is_applied` para ese alumno y carrera. Solo los asesores con
+permiso sobre el alumno pueden cambiarlo. Aplicar
+`supabase/migrations/202612130002_client_career_application_status.sql` en la
+base de Portal antes de publicar; las asignaciones existentes y nuevas
+empiezan en `false`.
+
 ## Apps relacionadas
 
 - [Robin Admin](../admin/README.md): panel interno, CRM y finanzas.

@@ -17,16 +17,18 @@ async function listAdminCareerState(sb, userId = null) {
   if (error) throw error;
 
   let assignedTemplateIds = [];
+  let careerAssignments = [];
   if (userId) {
     const { data: assignments, error: assignmentsError } = await sb
       .from('client_careers')
-      .select('career_template_id')
+      .select('career_template_id,is_applied')
       .eq('user_id', userId);
     if (assignmentsError) throw assignmentsError;
     assignedTemplateIds = (assignments || []).map((row) => row.career_template_id);
+    careerAssignments = (assignments || []).map(row => ({ career_template_id: row.career_template_id, is_applied: row.is_applied === true }));
   }
 
-  return { templates: rows || [], assigned_template_ids: assignedTemplateIds };
+  return { templates: rows || [], assigned_template_ids: assignedTemplateIds, assignments: careerAssignments };
 }
 
 exports.handler = async (event) => {

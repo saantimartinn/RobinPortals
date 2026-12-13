@@ -281,7 +281,7 @@ export function AdminPortal({ user }) {
               <AdminPerfil client={selectedClient} onRefresh={reloadAssigned} />
             )}
             {active === "carreras" && selectedClient && (
-              <AdminCarrerasNew client={selectedClient} />
+              <AdminCarrerasNew key={selectedClient.id} client={selectedClient} />
             )}
             {active === "documentos" && selectedClient && (
               <AdminDocumentosNew client={selectedClient} />

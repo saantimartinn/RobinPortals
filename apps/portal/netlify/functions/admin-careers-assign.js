@@ -21,8 +21,10 @@ exports.handler = async (event) => {
   if (!body) return json({ error: 'invalid_json' }, { statusCode: 400 });
   const user_id = body.user_id;
   const ctid = body.career_template_id;
-  const action = body.action === 'unassign' ? 'unassign' : 'assign';
+  const action = body.action || 'assign';
   if (!user_id || !ctid) return json({ error: 'missing_fields' }, { statusCode: 400 });
+  if (!['assign', 'unassign', 'set_applied'].includes(action)) return json({ error: 'invalid_action' }, { statusCode: 400 });
+  if (action === 'set_applied' && typeof body.is_applied !== 'boolean') return json({ error: 'invalid_application_status' }, { statusCode: 400 });
 
   try {
     const sb = getSupabase();
@@ -32,6 +34,15 @@ exports.handler = async (event) => {
     const isAdmin = isApplicationAdmin(admin);
     if (!isAdmin) return json({ error: 'forbidden' }, { statusCode: 403 });
     if (!await canManageClient(sb, admin, user_id)) return json({ error: 'client_not_assigned' }, { statusCode: 403 });
+
+    if (action === 'set_applied') {
+      const { data: assignment, error } = await sb.from('client_careers')
+        .update({ is_applied: body.is_applied }).eq('user_id', user_id).eq('career_template_id', ctid)
+        .select('career_template_id,is_applied').maybeSingle();
+      if (error) throw error;
+      if (!assignment) return json({ error: 'assignment_not_found' }, { statusCode: 404 });
+      return json({ assignment });
+    }
 
     if (action === 'unassign') {
       const { error: unassignError } = await sb.from('client_careers').delete().eq('user_id', user_id).eq('career_template_id', ctid);

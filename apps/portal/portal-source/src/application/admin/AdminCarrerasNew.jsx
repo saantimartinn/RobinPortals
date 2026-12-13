@@ -1,6 +1,6 @@
 // Admin workspace module for admin carreras new; AdminPortal composes these views.
 import { useState, useEffect, useRef } from "react";
-import { CheckCircle2, Plus, Trash2, BookOpen, Loader2, Pencil, X } from "lucide-react";
+import { Check, Plus, Trash2, BookOpen, Loader2, Pencil, X } from "lucide-react";
 import { SOFT, NAVY } from "../../theme.js";
 import { Btn, Card, CardContent, CardHeader, Divider, Field } from "../../ui.jsx";
 import { buildDefaultDocs, normalizeCareerRequirement, universityKey } from "../documents/document-utils.js";
@@ -8,11 +8,13 @@ import { UniversitySelect } from "../careers/UniversitySelect.jsx";
 import { RequirementsEditor } from "../careers/RequirementsEditor.jsx";
 import { CareerRequirementsTimeline } from "../careers/CareerRequirementsTimeline.jsx";
 import { careerRequirementsForUniversity, groupCareersByUniversity, mergeCareerRequirements, universityName, universityOptions, universityRequirements, universityTemplate } from "../careers/universities.js";
-import { adminCareersListAll, adminCareersCreate, adminCareersDelete, adminCareersAssign, adminCareersUnassign, adminUniversitiesList, adminUniversitySave } from "../../api.js";
+import { adminCareersListAll, adminCareersCreate, adminCareersDelete, adminCareersAssign, adminCareersUnassign, adminCareersSetApplied, adminUniversitiesList, adminUniversitySave } from "../../api.js";
 
 export function AdminCarrerasNew({ client }) {
   const [library, setLibrary] = useState([]);
   const [assigned, setAssigned] = useState([]); // career_template_ids asignados a este cliente
+  const [applied, setApplied] = useState({});
+  const [savingApplication, setSavingApplication] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const formRef = useRef(null);
@@ -55,6 +57,7 @@ export function AdminCarrerasNew({ client }) {
       const [all, universityData] = await Promise.all([adminCareersListAll(client.id), adminUniversitiesList()]);
       setLibrary(all.templates || []);
       setAssigned(all.assigned_template_ids || []);
+      setApplied(Object.fromEntries((all.assignments || []).map(item => [item.career_template_id, item.is_applied === true])));
       setUniversityTemplates(universityData.universities || []);
     } catch (e) {
       setError(e.message || "Error al cargar.");
@@ -98,6 +101,7 @@ export function AdminCarrerasNew({ client }) {
     try {
       await adminCareersAssign(client.id, tplId);
       setAssigned((arr) => [...new Set([...arr, tplId])]);
+      setApplied(current => ({ ...current, [tplId]: false }));
     } catch (e) { setError(e.message || "Error al asignar."); }
     finally { setBusy(false); }
   }
@@ -108,6 +112,15 @@ export function AdminCarrerasNew({ client }) {
       setAssigned((arr) => arr.filter((x) => x !== tplId));
     } catch (e) { setError(e.message || "Error al quitar."); }
     finally { setBusy(false); }
+  }
+  async function toggleApplied(tplId) {
+    if (busy) return;
+    setBusy(true); setSavingApplication(tplId); setError('');
+    try {
+      const result = await adminCareersSetApplied(client.id, tplId, !applied[tplId]);
+      setApplied(current => ({ ...current, [tplId]: result.assignment.is_applied }));
+    } catch (e) { setError(e.message || 'No se pudo guardar el estado de la solicitud.'); }
+    finally { setBusy(false); setSavingApplication(null); }
   }
   async function deleteTpl(tplId) {
     if (!confirm("¿Eliminar esta carrera de la biblioteca? No quita las ya asignadas.")) return;
@@ -158,14 +171,19 @@ export function AdminCarrerasNew({ client }) {
 
   function careerRow(template) {
     const selected = assignedIds.has(template.id);
+    const isApplied = applied[template.id] === true;
     return <article key={template.id} data-career-id={template.id} className="flex flex-wrap items-center gap-3 rounded-xl border px-3 py-3"
       style={selected ? { background: SOFT, borderColor: NAVY } : { background: "#FFFDF5", borderColor: "#EDECDB" }}>
-      <div className="h-8 w-8 rounded-lg flex-shrink-0 grid place-items-center" aria-hidden="true"
-        style={selected ? { background: NAVY, color: "#FEFBE5" } : { background: "#FFFDF5", color: "#687088" }}>
-        {selected ? <CheckCircle2 className="h-4 w-4" /> : <BookOpen className="h-4 w-4" />}
-      </div>
+      {selected ? <button type="button" className="h-8 w-8 rounded-lg flex-shrink-0 grid place-items-center transition disabled:opacity-60 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2"
+        style={{ background: isApplied ? '#15803D' : '#B91C1C', color: '#FFFFFF' }}
+        aria-label={`Carrera aplicada: ${template.name}`} aria-pressed={isApplied} aria-busy={savingApplication === template.id}
+        title={isApplied ? 'Aplicada. Marcar como no aplicada' : 'No aplicada. Marcar como aplicada'}
+        disabled={busy} onClick={() => toggleApplied(template.id)}>
+        {savingApplication === template.id ? <Loader2 className="h-4 w-4 animate-spin" /> : isApplied ? <Check className="h-4 w-4" /> : <X className="h-4 w-4" />}
+      </button> : <div className="h-8 w-8 rounded-lg flex-shrink-0 grid place-items-center" aria-hidden="true" style={{ background: '#FFFDF5', color: '#687088' }}><BookOpen className="h-4 w-4" /></div>}
       <div className="flex-1 min-w-0 basis-40">
         <div className="text-sm font-semibold text-slate-900 break-words">{template.name}</div>
+        {selected && <div className={`text-xs font-medium mt-1 ${isApplied ? 'text-green-700' : 'text-red-700'}`}>{isApplied ? 'Aplicada' : 'No aplicada'}</div>}
         <div className="text-xs text-slate-500 mt-1 break-words">{universityName(template.university) || "Sin universidad"}{template.city ? ` · ${template.city}` : ""} · {(template.required_docs || []).filter(r => r.type !== "event").length} documento(s) · {(template.required_docs || []).filter(r => r.type === "event").length} evento(s)</div>
       </div>
       <div className="flex w-full flex-wrap items-center justify-end gap-2 sm:w-auto">

@@ -41,4 +41,7 @@ export async function adminCareersAssign(userId, careerTemplateId) {
 export async function adminCareersUnassign(userId, careerTemplateId) {
   return api.post("/api/admin/careers/assign", { user_id: userId, career_template_id: careerTemplateId, action: "unassign" });
 }
+export async function adminCareersSetApplied(userId, careerTemplateId, isApplied) {
+  return api.post('/api/admin/careers/assign', { user_id: userId, career_template_id: careerTemplateId, action: 'set_applied', is_applied: isApplied });
+}
 
