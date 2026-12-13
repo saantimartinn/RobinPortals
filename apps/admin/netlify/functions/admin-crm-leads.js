@@ -8,7 +8,7 @@ const { json, methodNotAllowed, serverError, parseJsonBody, verifyOrigin } = req
 const { isBlockedLeadName } = require('../../lib/crm-lead-ingest');
 const { resolveCrmOwner, syncCrmIdentity } = require('../../lib/crm-identity');
 const { randomUUID } = require('node:crypto');
-const { listReferralStudents, resolveStudentReferral, assertReferralChoice, grantStudentReferral, grantStudentReferrals } = require('../../lib/student-referrals');
+const { listReferralStudents, resolveStudentReferral, assertReferralChoice, grantStudentReferral } = require('../../lib/student-referrals');
 
 const campaignNameCache = new Map();
 const CAMPAIGN_CACHE_MS = 6 * 60 * 60 * 1000;
@@ -169,15 +169,6 @@ exports.handler = async (event) => {
         for (const row of inserted.data || []) existingById.set(row.id, row);
       }
       const saved = inserts.map(row => existingById.get(row.id));
-      try {
-        const credits = await grantStudentReferrals(portal, saved, admin);
-        for (const lead of saved) {
-          const credit = credits.find(item => item.crm_lead_id === lead.id);
-          if (credit) lead.referral_credit = credit;
-        }
-      } catch (_) {
-        return json({ error: 'referral_credit_pending', detail: 'Los leads están guardados, pero falta aplicar el descuento. Reintenta guardar para completarlo sin duplicar los leads.' }, { statusCode: 503 });
-      }
       return isGroup ? json({ leads: saved }, { statusCode: 201 }) : json({ lead: saved[0] }, { statusCode: 201 });
     }
     if (event.httpMethod === 'DELETE') {
@@ -189,7 +180,8 @@ exports.handler = async (event) => {
     }
     if (!body.id || !body.patch || typeof body.patch !== 'object') return json({ error: 'invalid_request' }, { statusCode: 400 });
     if (body.patch.source_payload && Object.prototype.hasOwnProperty.call(body.patch.source_payload, 'referral')) return json({ error: 'invalid_referral_mutation' }, { statusCode: 400 });
-    let referralToGrant = null;
+    const grantReferral = body.patch.crm_stage === 'Cliente' || body.patch.source === 'referral';
+    if (grantReferral && !verifyOrigin(event)) return json({ error: 'bad_origin' }, { statusCode: 403 });
     const lostReason = body.patch.lost_reason == null ? '' : String(body.patch.lost_reason).trim().toLowerCase();
     const lostReasonDetail = body.patch.lost_reason_detail == null ? '' : String(body.patch.lost_reason_detail).trim();
     if (body.patch.crm_stage === 'Lost') {
@@ -213,7 +205,6 @@ exports.handler = async (event) => {
         const referral = await resolveStudentReferral(portal, body.patch.referrer_student_id, current.email);
         await assertReferralChoice(portal, body.id, referral);
         body.patch.source_payload.referral = referral;
-        referralToGrant = referral;
       }
       if (body.patch.lost_reason !== undefined) body.patch.source_payload.lost_reason = lostReason || null;
       if (body.patch.lost_reason_detail !== undefined) body.patch.source_payload.lost_reason_detail = lostReasonDetail || null;
@@ -236,8 +227,9 @@ exports.handler = async (event) => {
     }
     const { data, error } = await crm.from('crm_leads').update(update).eq('id', body.id).select('*').single();
     if (error) throw error;
-    if (referralToGrant?.kind === 'student') {
-      await grantStudentReferral(portal, data, referralToGrant, admin);
+    if (grantReferral) {
+      try { await grantStudentReferral(portal, data, admin); }
+      catch (_) { return json({ error: 'referral_credit_pending', detail: 'El lead ya está en IN, pero falta aplicar el descuento al alumno que lo refiere. Reintenta para completarlo sin duplicar el crédito.' }, { statusCode: 503 }); }
     }
     return json({ lead: data });
   } catch (error) {

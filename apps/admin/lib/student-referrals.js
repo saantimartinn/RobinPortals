@@ -37,22 +37,14 @@ async function assertReferralChoice(portal, leadId, referral) {
   if (data && data.student_id !== referral.student_id) throw fail('referral_already_credited', 'Este referido ya tiene un descuento registrado para otro alumno.');
 }
 
-async function grantStudentReferral(portal, lead, referral, admin) {
-  if (referral.kind === 'external') return null;
+async function grantStudentReferral(portal, lead, admin) {
+  const referral = lead.source_payload?.referral;
+  if (lead.crm_stage !== 'Cliente' || lead.source_payload?.source !== 'referral' || referral?.kind !== 'student' || isTestRecord(lead)) return null;
   const { data, error } = await portal.rpc('grant_student_referral_credit', {
     p_crm_lead_id: lead.id, p_student_id: referral.student_id, p_created_by: admin.email || admin.username,
   });
   if (error) throw error;
   return data;
 }
-async function grantStudentReferrals(portal, leads, admin) {
-  const referrals = leads.filter(lead => lead.source_payload?.referral?.kind === 'student').map(lead => ({
-    crm_lead_id: lead.id, student_id: lead.source_payload.referral.student_id,
-  }));
-  if (!referrals.length) return [];
-  const { data, error } = await portal.rpc('grant_student_referral_credits', { p_referrals: referrals, p_created_by: admin.email || admin.username });
-  if (error) throw error;
-  return data || [];
-}
 
-module.exports = { listReferralStudents, resolveStudentReferral, assertReferralChoice, grantStudentReferral, grantStudentReferrals };
+module.exports = { listReferralStudents, resolveStudentReferral, assertReferralChoice, grantStudentReferral };

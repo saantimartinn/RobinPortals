@@ -14,6 +14,7 @@ const { contractedAmountForUser } = require('../../lib/finance-dashboard');
 const { resolveCrmOwner, syncCrmIdentity } = require('../../lib/crm-identity');
 const { pricingVersionForNewUser } = require('../../../robinjr/shared/financial-config.cjs');
 const { loadCrmClientNotes } = require('../../lib/crm-client-notes');
+const { grantStudentReferral } = require('../../lib/student-referrals');
 
 const PORTALS = new Set(['alumno', 'robinjr', 'community']);
 
@@ -147,6 +148,8 @@ exports.handler = async (event) => {
     }
     const { error: crmError } = await crm.from('crm_leads').update(crmUpdate).eq('id', lead.id);
     if (crmError) throw crmError;
+    try { await grantStudentReferral(portal, { ...lead, ...crmUpdate }, admin); }
+    catch (_) { return json({ error: 'referral_credit_pending', detail: 'El lead ya está en IN y su cuenta está creada, pero falta aplicar el descuento al alumno que lo refiere. Pulsa Reintentar para completarlo sin duplicar el crédito.' }, { statusCode: 503 }); }
     const delivery = lead.source_payload?.account_access_emails?.[targetPortal];
     if (delivery?.user_id === userId && delivery.status === 'sent') emailSent = true;
     else {

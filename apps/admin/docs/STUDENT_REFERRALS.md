@@ -5,8 +5,9 @@ del Portal del Alumno o **NO VIENE DE UN ALUMNO**. El selector permite buscar
 por nombre, apellidos o email. Se admite tanto en alta individual como en grupo.
 La ficha del lead muestra quién lo refiere.
 
-- Un alumno seleccionado obtiene 150 € por cada nuevo lead referido, desde
-  el alta del lead. No se espera a la contratación del referido.
+- El alta del lead solo guarda el alumno que lo refiere, sin descuento.
+  El alumno obtiene 150 € cuando el referido pasa a **IN** (`crm_stage: Cliente`),
+  mediante la conversión a cliente o el cambio de estado en el CRM.
 - La opción sin alumno guarda el origen Referidos y no genera crédito.
 - Se acumulan créditos en el tercer pago en EUR, con saldo mínimo de cero.
   Una cuota totalmente cubierta queda saldada por descuento, sin cobrar al alumno.
@@ -18,7 +19,9 @@ La relación se guarda en `crm_leads.source_payload.referral`. El registro
 financiero vive en la base de Portal, en `student_referral_credits`, con una
 clave única por UUID del lead. Los créditos concedidos no se reasignan a otro
 alumno. Los reintentos del formulario conservan `requestId` para no duplicar
-leads ni descuentos cuando falla una de las conexiones.
+leads. Reintentar la conversión, abrir otro portal o volver a pasar a IN no
+duplica el descuento. Si falla el crédito tras pasar a IN, se informa del
+pendiente y se completa al reintentar la misma conversión o cambio de estado.
 
 Antes de publicar, aplicar en la base de Portal
 `apps/portal/supabase/migrations/202612130004_student_referral_credits.sql`.

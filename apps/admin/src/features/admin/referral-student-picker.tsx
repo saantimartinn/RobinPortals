@@ -29,6 +29,6 @@ export function ReferralStudentPicker({ value, onChange, disabled = false }: { v
     </select></label>
     {!loading && !error && !visible.length && <p role="status">No hay alumnos que coincidan con la búsqueda.</p>}
     {error && <p role="alert">{error} <button type="button" disabled={disabled} onClick={() => setRetry(value => value + 1)}>Reintentar</button></p>}
-    <p>{value === 'none' ? 'Esta opción no aplica ningún descuento.' : 'El alumno acumula 150 € de descuento por referido en su tercer pago pendiente. Si no está disponible, el crédito queda registrado pendiente.'}</p>
+    <p>{value === 'none' ? 'Esta opción no aplica ningún descuento.' : 'Cuando este lead pase a IN, el alumno acumulará 150 € de descuento en su tercer pago. Si no está disponible, el crédito quedará registrado pendiente.'}</p>
   </div>;
 }
