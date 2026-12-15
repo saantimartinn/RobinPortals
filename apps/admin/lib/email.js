@@ -41,7 +41,7 @@ async function sendEmail({ to, subject, html, text, tag, attachments, cc, bcc, r
       body: JSON.stringify({ from, to: Array.isArray(to) ? to : [to], subject, html, text, attachments, headers: emailHeaders, tags, reply_to: reply_to || replyTo || undefined, cc: cc ? (Array.isArray(cc) ? cc : [cc]) : undefined, bcc: bcc ? (Array.isArray(bcc) ? bcc : [bcc]) : undefined }),
     });
     const data = await res.json().catch(() => ({}));
-    if (!res.ok) return { sent: false, reason: 'provider_error', provider_status: res.status };
+    if (!res.ok) return { sent: false, reason: 'provider_error', provider_status: res.status, provider_code: data.name };
     return { sent: true, id: data.id };
   } catch (e) {
     return { sent: false, reason: 'exception' };

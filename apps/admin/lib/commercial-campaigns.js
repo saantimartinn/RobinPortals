@@ -2,7 +2,8 @@ const { CAMPAIGN_ID, FROM, REPLY_TO, TEST_TO, validEmail, normalizeEmail, escape
 const { isFirstBachillerato } = require('./crm-lead-ingest');
 const webinarTemplates = require('./postwebinar-templates.json');
 const WEBINAR_ID = 'webinar-20261121-v1';
-const CAMPAIGN_IDS = [WEBINAR_ID, CAMPAIGN_ID];
+const DECEMBER_WEBINAR_ID = 'webinar-20261219-v1';
+const CAMPAIGN_IDS = [DECEMBER_WEBINAR_ID, WEBINAR_ID, CAMPAIGN_ID];
 
 function isWebinarLead(lead) {
   const p = lead.source_payload || {};
@@ -51,4 +52,4 @@ function renderCommercialMessage(lead, number, { campaignId = CAMPAIGN_ID, unsub
   return { from: FROM, reply_to: REPLY_TO, to: test ? TEST_TO : normalizeEmail(lead.email), subject: `${test ? '[PRUEBA WEBINAR] ' : ''}${template.subject}`, html, text, tag: WEBINAR_ID };
 }
 
-module.exports = { WEBINAR_ID, CAMPAIGN_IDS, isWebinarLead, campaignExclusion, renderCommercialMessage, webinarTemplates, templates };
+module.exports = { WEBINAR_ID, DECEMBER_WEBINAR_ID, CAMPAIGN_IDS, isWebinarLead, campaignExclusion, renderCommercialMessage, webinarTemplates, templates };

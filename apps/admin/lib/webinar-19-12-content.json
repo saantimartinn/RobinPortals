@@ -1,0 +1,94 @@
+{
+  "eventAt": "2026-12-19T11:00:00+01:00",
+  "whatsapp": "https://chat.whatsapp.com/JRDThDzZXDx5mYsOctbqaP",
+  "booking": "https://project-robin.com/contacto/#reserva",
+  "pre": [
+    {
+      "number": 1,
+      "when": "Inmediatamente después de la inscripción",
+      "subject": "Ya estás registrado: webinar para padres · 19 de diciembre, 11:00",
+      "paragraphs": [
+        "Hola {{nombre}},",
+        "Ya estás registrado en el webinar para padres de Project Robin: todo lo que necesitas saber para que tu hijo o hija estudie en Holanda.",
+        "Nos vemos el sábado 19 de diciembre de 2026 a las 11:00 (hora de Madrid; 10:00 en Canarias), con los fundadores de Project Robin.",
+        "El enlace para entrar se compartirá en el grupo de WhatsApp el viernes 18 de diciembre. Durante estos días también compartiremos por allí información para preparar la sesión.",
+        "Únete ahora para recibir el acceso. Si tienes cualquier duda, responde a este correo.",
+        "Hasta pronto,\nEl equipo de Project Robin"
+      ],
+      "cta": "Unirme al grupo de WhatsApp"
+    },
+    {
+      "number": 2,
+      "when": "Jueves 17 de diciembre de 2026 · 11:00 (Madrid)",
+      "subject": "En 48 horas: estudiar en Holanda, con las dudas sobre la mesa",
+      "paragraphs": [
+        "Hola {{nombre}},",
+        "¿En casa estáis valorando estudiar en Holanda y no sabéis por dónde empezar? En dos días nos sentamos a ordenar las preguntas importantes.",
+        "El webinar es el sábado 19 de diciembre de 2026 a las 11:00 (hora de Madrid; 10:00 en Canarias).",
+        "Hablaremos de cómo elegir carrera y universidad, requisitos de admisión, presupuesto y alojamiento. Apunta también la pregunta que más os preocupa para plantearla durante la sesión.",
+        "Si todavía no te has unido al grupo de WhatsApp, hazlo hoy: mañana, viernes 18, compartiremos allí el enlace para entrar.",
+        "Nos vemos el sábado,\nEl equipo de Project Robin"
+      ],
+      "cta": "Unirme al grupo del webinar"
+    },
+    {
+      "number": 3,
+      "when": "Viernes 18 de diciembre de 2026 · 11:00 (Madrid)",
+      "subject": "Mañana a las 11:00: aquí recibirás el acceso al webinar",
+      "paragraphs": [
+        "Hola {{nombre}},",
+        "Mañana nos vemos: el webinar para padres será el sábado 19 de diciembre de 2026 a las 11:00 (hora de Madrid; 10:00 en Canarias).",
+        "Hoy compartimos en el grupo de WhatsApp el enlace de acceso a la sesión. Entra en el grupo y localiza el mensaje para tenerlo a mano mañana.",
+        "Prepara las preguntas que queráis resolver en familia: carrera, requisitos, plazos, costes o dónde vivir. La idea es que salgáis con más claridad sobre el siguiente paso.",
+        "Hasta mañana,\nEl equipo de Project Robin"
+      ],
+      "cta": "Abrir el grupo y consultar el acceso"
+    },
+    {
+      "number": 4,
+      "when": "Sábado 19 de diciembre de 2026 · 10:00 (Madrid)",
+      "subject": "En una hora empezamos: webinar para padres a las 11:00",
+      "paragraphs": [
+        "Hola {{nombre}},",
+        "Hoy es el día. Dentro de una hora, a las 11:00 de Madrid (10:00 en Canarias), empezamos el webinar para padres sobre estudiar en Holanda.",
+        "Abre el grupo de WhatsApp y ten preparado el enlace de acceso que compartimos allí. Si os viene bien, conectaos desde un ordenador y tened a mano vuestras preguntas.",
+        "Nos vemos en un rato,\nEl equipo de Project Robin"
+      ],
+      "cta": "Consultar el enlace de acceso"
+    },
+    {
+      "number": 5,
+      "when": "Sábado 19 de diciembre de 2026 · 10:50 (Madrid)",
+      "subject": "Empezamos en 10 minutos · webinar de Project Robin",
+      "paragraphs": [
+        "Hola {{nombre}},",
+        "En diez minutos empezamos: hoy, sábado 19 de diciembre, a las 11:00 de Madrid (10:00 en Canarias).",
+        "Entra en el grupo de WhatsApp y abre el enlace de la sesión. Así puedes conectarte con tiempo y comprobar el audio.",
+        "¡Hasta ahora!\nEl equipo de Project Robin"
+      ],
+      "cta": "Abrir el grupo y entrar en la sesión"
+    },
+    {
+      "number": 6,
+      "when": "Sábado 19 de diciembre de 2026 · 11:00 (Madrid)",
+      "subject": "Empezamos ahora: entra al webinar para padres",
+      "paragraphs": [
+        "Hola {{nombre}},",
+        "Son las 11:00 de Madrid (10:00 en Canarias) y empezamos el webinar para padres de Project Robin.",
+        "Si todavía no has entrado, abre el grupo de WhatsApp y pulsa el enlace de acceso que hemos compartido allí.",
+        "Te esperamos dentro,\nEl equipo de Project Robin"
+      ],
+      "cta": "Abrir el enlace de la sesión en el grupo"
+    }
+  ],
+  "postDates": [
+    "2026-12-21",
+    "2026-12-23",
+    "2026-12-28",
+    "2026-12-30",
+    "2027-01-04",
+    "2027-01-07",
+    "2027-01-11",
+    "2027-01-14"
+  ]
+}

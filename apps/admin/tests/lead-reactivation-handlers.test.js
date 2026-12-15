@@ -102,7 +102,7 @@ test('background records the failing campaign, continues the other and preserves
     '../lib/webinar-email-log': { syncWebinarEmailLog: async () => {} },
   });
   const result = JSON.parse((await worker({ headers: { authorization: 'Bearer test' } })).body);
-  assert.equal(result.campaigns.length, 2);
+  assert.equal(result.campaigns.length, CAMPAIGN_IDS.length);
   assert.equal(writes[0].campaign, CAMPAIGN_IDS[0]); assert.equal(writes[0].last_error, '22P02');
   assert.equal(writes[1].campaign, CAMPAIGN_IDS[1]); assert.equal('last_error' in writes[1], false);
 });

@@ -6,7 +6,7 @@ const { sendEmail } = require('./email');
 const { listWebBookings } = require('./google-calendar');
 const { getGmailReadAccessToken, hasLeadReply } = require('./google-gmail');
 const { CAMPAIGN_ID, DAY, normalizeEmail, madridDate, isSendTurn } = require('./lead-reactivation-content');
-const { WEBINAR_ID, campaignExclusion, renderCommercialMessage } = require('./commercial-campaigns');
+const { WEBINAR_ID, DECEMBER_WEBINAR_ID, campaignExclusion, renderCommercialMessage } = require('./commercial-campaigns');
 const { readWebinarControls } = require('./webinar-email-log');
 
 const UNSUBSCRIBE_AUDIENCE = 'crm-commercial-unsubscribe';
@@ -62,6 +62,7 @@ function activeBooking(bookings, email, now) {
 
 // Scheduled worker and explicit operator dispatch. Provider failures fail closed.
 async function runReactivation({ now = new Date(), db = getAdminSupabase(), calendar = listWebBookings, readToken = getGmailReadAccessToken, reply = hasLeadReply, mailer = sendEmail, campaignId = CAMPAIGN_ID, sheetControls = readWebinarControls, runNow = false } = {}) {
+  if (campaignId === DECEMBER_WEBINAR_ID) return require('./webinar-19-12').runWebinar19({ now, db, calendar, readToken, reply, mailer });
   const settings = await readSettings(db, campaignId);
   if (!settings || !settings.enabled || !settings.activated_at) return { enabled: false, sent: 0 };
   const webinar = campaignId === WEBINAR_ID ? settings : await readSettings(db, WEBINAR_ID);
