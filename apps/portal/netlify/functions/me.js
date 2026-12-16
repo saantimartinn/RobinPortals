@@ -55,6 +55,7 @@ exports.handler = async (event) => {
       is_pro_admin: isApplicationAdmin(u) && PRO_ADMIN_EMAILS.has(String(u.email || '').trim().toLowerCase()),
       visible_tabs: Array.isArray(u.visible_tabs) ? u.visible_tabs : [],
       requires_onboarding: !!u.requires_onboarding,
+      onboarding_mode: u.contract_data?.onboarding_mode || null,
       dni_completed: !!u.dni_completed,
       profile_completed: !!u.profile_completed,
       contract_signed: !!u.contract_signed,

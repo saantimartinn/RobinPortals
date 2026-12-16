@@ -6,9 +6,11 @@ import { NAVY } from "../../theme.js";
 import { Btn, Field } from "../../ui.jsx";
 import { dniExtract, dniSave } from "../../api.js";
 import { OnboardingShell } from './onboarding-shared.jsx';
+import { usesPersonalDataOnboarding } from '../../../../../../packages/onboarding/flow.mjs';
 
 export function OnboardingDNI({ user, onLogout, onDone }) {
   useLocale();
+  const personalDataOnly = usesPersonalDataOnboarding(user);
   const esPasaporte = user.origin === "otros" && user.has_eu_id === false;
   const docType = esPasaporte ? "passport" : "dni";
   const docLabel = esPasaporte ? "pasaporte" : "DNI";
@@ -17,11 +19,11 @@ export function OnboardingDNI({ user, onLogout, onDone }) {
   const [reverso, setReverso] = useState(null);
   const [aPreview, setAPreview] = useState(null);
   const [rPreview, setRPreview] = useState(null);
-  const [phase, setPhase] = useState("upload");   // 'upload' | 'review'
+  const [phase, setPhase] = useState(personalDataOnly ? "review" : "upload");   // 'upload' | 'review'
   const [manualEntry, setManualEntry] = useState(false);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
-  const [fields, setFields] = useState({ nombre: "", apellidos: "", direccion: "", fecha_nacimiento: "", dni_numero: "", telefono_alumno: user.telefono_alumno || "" });
+  const [fields, setFields] = useState({ nombre: personalDataOnly ? user.nombre || "" : "", apellidos: personalDataOnly ? user.apellidos || "" : "", direccion: "", fecha_nacimiento: "", dni_numero: "", telefono_alumno: user.telefono_alumno || "" });
 
   const canExtract = !!anverso && (esPasaporte || !!reverso);
 
@@ -62,7 +64,7 @@ export function OnboardingDNI({ user, onLogout, onDone }) {
         apellidos: fields.apellidos.trim(),
         direccion: fields.direccion.trim(),
         fecha_nacimiento: fields.fecha_nacimiento,
-        dni_numero: fields.dni_numero.trim().toUpperCase(),
+        ...(!personalDataOnly ? { dni_numero: fields.dni_numero.trim().toUpperCase() } : {}),
         telefono_alumno: fields.telefono_alumno.trim(),
       });
       await onDone();
@@ -75,8 +77,8 @@ export function OnboardingDNI({ user, onLogout, onDone }) {
 
   return (
     <OnboardingShell user={user}
-      title={t("Verifica la identidad del alumno")}
-      subtitle={esPasaporte
+      title={personalDataOnly ? t("Datos personales") : t("Verifica la identidad del alumno")}
+      subtitle={personalDataOnly ? t("Completa tus datos personales para preparar tu cuenta.") : esPasaporte
         ? t("Necesitamos una foto del pasaporte del alumno para activar la cuenta.")
         : t("Necesitamos dos fotos del DNI del alumno para activar la cuenta.")}
       stepNumber={2}
@@ -113,18 +115,18 @@ export function OnboardingDNI({ user, onLogout, onDone }) {
         </div>
       ) : (
         <div className="space-y-4">
-          <div className="text-sm bg-sky-50 text-sky-700 rounded-xl px-3 py-2 border border-sky-100">
+          {!personalDataOnly && <div className="text-sm bg-sky-50 text-sky-700 rounded-xl px-3 py-2 border border-sky-100">
             {manualEntry
               ? <>{t("Las imágenes se han guardado, pero no hemos podido leer los datos automáticamente. Escríbelos tal como aparecen en el ")}{t(docLabel)}{t(" antes de confirmar.")}</>
               : <>{t("Revisa los datos del ")}<strong>{t("alumno")}</strong>{t(" extraídos del ")}{t(docLabel)}{t(" y corrige lo que haga falta antes de confirmar.")}</>}
             {esPasaporte && t(" El pasaporte no incluye dirección: complétala manualmente.")}
-          </div>
+          </div>}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <Field label={t("Nombre")} value={fields.nombre} onChange={(v) => setFields((f) => ({ ...f, nombre: v }))} />
             <Field label={t("Apellidos")} value={fields.apellidos} onChange={(v) => setFields((f) => ({ ...f, apellidos: v }))} />
             <div className="sm:col-span-2"><Field label={t("Dirección")} value={fields.direccion} onChange={(v) => setFields((f) => ({ ...f, direccion: v }))} /></div>
             <Field label={t("Fecha de nacimiento")} type="date" value={fields.fecha_nacimiento} onChange={(v) => setFields((f) => ({ ...f, fecha_nacimiento: v }))} />
-            <Field label={esPasaporte ? t("Número de pasaporte") : t("Número de DNI")} value={fields.dni_numero} onChange={(v) => setFields((f) => ({ ...f, dni_numero: v.toUpperCase() }))} />
+            {!personalDataOnly && <Field label={esPasaporte ? t("Número de pasaporte") : t("Número de DNI")} value={fields.dni_numero} onChange={(v) => setFields((f) => ({ ...f, dni_numero: v.toUpperCase() }))} />}
             <div className="sm:col-span-2"><Field label={t("Teléfono del alumno")} type="tel" value={fields.telefono_alumno} onChange={(v) => setFields((f) => ({ ...f, telefono_alumno: v }))} placeholder="+34 600 000 000" /></div>
           </div>
           {error && (
@@ -133,8 +135,8 @@ export function OnboardingDNI({ user, onLogout, onDone }) {
             </div>
           )}
           <div className="flex gap-2">
-            <Btn variant="secondary" onClick={() => setPhase("upload")} disabled={busy}>{t("Volver")}</Btn>
-            <Btn className="flex-1" size="lg" onClick={save} disabled={busy || !fields.nombre || !fields.apellidos || !fields.dni_numero || !fields.direccion || !fields.telefono_alumno}>
+            {!personalDataOnly && <Btn variant="secondary" onClick={() => setPhase("upload")} disabled={busy}>{t("Volver")}</Btn>}
+            <Btn className="flex-1" size="lg" onClick={save} disabled={busy || !fields.nombre || !fields.apellidos || (!personalDataOnly && !fields.dni_numero) || !fields.direccion || !fields.telefono_alumno || (personalDataOnly && !fields.fecha_nacimiento)}>
               {busy ? <><Loader2 className="h-4 w-4 animate-spin" />{t(" Guardando…")}</> : <>{t("Confirmar y continuar ")}<ChevronRight className="h-4 w-4" /></>}
             </Btn>
           </div>

@@ -70,6 +70,8 @@ exports.handler = async (event) => {
       .eq('id', session.uid)
       .single();
     if (e1 || !u) return json({ error: 'unauthorized' }, { statusCode: 401 });
+    const { usesPersonalDataOnboarding } = await import('../../../../packages/onboarding/flow.mjs');
+    if (usesPersonalDataOnboarding(u)) return json({ error: 'contract_not_required' }, { statusCode: 409 });
     const releaseTestUser = isReleaseTestUser(u);
     if (!u.dni_completed) return json({ error: 'dni_not_completed' }, { statusCode: 409 });
 

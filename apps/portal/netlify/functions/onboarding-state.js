@@ -18,6 +18,7 @@ exports.handler = async (event) => {
 
     return json({
       requires_onboarding: !!u.requires_onboarding,
+      onboarding_mode: u.contract_data?.onboarding_mode || null,
       dni_completed: !!u.dni_completed,
       contract_signed: !!u.contract_signed,
       profile_completed: !!u.profile_completed,

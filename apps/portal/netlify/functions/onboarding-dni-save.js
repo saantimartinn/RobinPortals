@@ -16,7 +16,7 @@ exports.handler = async (event) => {
   if (!body) return json({ error: 'invalid_json' }, { statusCode: 400 });
 
   const { nombre, apellidos, direccion, fecha_nacimiento, dni_numero, telefono_alumno } = body;
-  if (!nombre || !apellidos || !direccion || !fecha_nacimiento || !dni_numero || !telefono_alumno) {
+  if (!nombre || !apellidos || !direccion || !fecha_nacimiento || !telefono_alumno) {
     return json({ error: 'missing_fields' }, { statusCode: 400 });
   }
   if (!/^\d{4}-\d{2}-\d{2}$/.test(fecha_nacimiento)) {
@@ -29,9 +29,15 @@ exports.handler = async (event) => {
 
   try {
     const sb = getSupabase();
+    const { data: user, error: userError } = await sb.from('users')
+      .select('id, contract_data').eq('id', session.uid).single();
+    if (userError || !user) return json({ error: 'unauthorized' }, { statusCode: 401 });
+    const { usesPersonalDataOnboarding } = await import('../../../../packages/onboarding/flow.mjs');
+    const personalDataOnly = usesPersonalDataOnboarding(user);
+    if (!personalDataOnly && !dni_numero) return json({ error: 'missing_fields' }, { statusCode: 400 });
     const userPatch = {
       nombre, apellidos, direccion, fecha_nacimiento,
-      dni_numero: String(dni_numero).toUpperCase(),
+      ...(!personalDataOnly ? { dni_numero: String(dni_numero).toUpperCase() } : {}),
       telefono_alumno: phone,
       dni_completed: true,
     };

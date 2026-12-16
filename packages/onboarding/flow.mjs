@@ -9,8 +9,14 @@ export const ONBOARDING_STEPS = [
 export const ONBOARDING_ORDER = ONBOARDING_STEPS.map(step => step.key);
 const completedFields = { origin: 'origin', dni: 'dni_completed', contract: 'contract_signed', payment: 'pago_completed', profile: 'profile_completed' };
 const ARRIVAL_ORDER = ONBOARDING_ORDER.filter(step => step !== 'profile');
+const PERSONAL_DATA_ORDER = ['dni', 'profile'];
+
+export function usesPersonalDataOnboarding(user) {
+  return (user?.onboarding_mode || user?.contract_data?.onboarding_mode) === 'personal_and_academic';
+}
 
 export function onboardingOrder(user) {
+  if (usesPersonalDataOnboarding(user)) return PERSONAL_DATA_ORDER;
   return String(user?.tipo || '').toLowerCase() === 'llegada' ? ARRIVAL_ORDER : ONBOARDING_ORDER;
 }
 

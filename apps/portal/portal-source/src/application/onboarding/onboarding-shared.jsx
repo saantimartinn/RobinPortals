@@ -4,6 +4,7 @@ import { Check, ChevronLeft, LogOut } from "lucide-react";
 import { ONBOARDING_ORDER, ONBOARDING_STEPS as STEPS, onboardingOrder, useOnboardingNav } from "./onboarding-nav.js";
 import robinLogo from "../../assets/robin-wordmark.png";
 import robinStudent from "../../../../../../packages/brand/assets/robin-student.svg";
+import { usesPersonalDataOnboarding } from '../../../../../../packages/onboarding/flow.mjs';
 
 
 
@@ -29,7 +30,9 @@ export function OnboardingShell({ user, title, subtitle, question, questionMeta,
           <nav aria-label={t("Pasos para activar tu cuenta")}>
             <ol className="guided-steps">
               {order.map((key, index) => {
-                const { label, detail } = STEPS[ONBOARDING_ORDER.indexOf(key)];
+                const { label, detail } = key === 'dni' && usesPersonalDataOnboarding(user)
+                  ? { label: 'Datos personales', detail: 'Completa tus datos personales' }
+                  : STEPS[ONBOARDING_ORDER.indexOf(key)];
                 const active = index === currentStepNumber - 1;
                 const done = nav ? index < nav.furthest : index < currentStepNumber - 1;
                 const canOpen = nav && index <= nav.furthest && !active && (!nav.canOpen || nav.canOpen(key));
