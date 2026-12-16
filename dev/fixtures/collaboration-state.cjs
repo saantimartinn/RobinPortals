@@ -13,6 +13,16 @@ function previewState(){
   function client(n,nombre,apellidos,owner){return {...structuredClone(common),id:uid(n),lead_id:String(1800+n),username:String(1800+n),nombre,apellidos,email:`cliente${n}@example.test`,assigned_to:owner};}
   const clients=[client(10,'Lucía','Martín',actors[0].email),client(11,'Clara','Vega',actors[0].email),client(12,'Sofía','Ruiz',actors[1].email),client(13,'Diego','López',actors[2].email),client(14,'Eva','Santos',actors[3].email)];
   const juniors=[client(20,'Alma','Díaz',actors[0].email),client(21,'Hugo','Gil',actors[2].email)];
+  for(const sample of [clients[0],juniors[0]]){
+    sample.crm_notes=[
+      {id:`comment:${sample.lead_id}`,kind:'comment',body:'La madre quiere conocer las opciones de Business en Países Bajos. Prefieren recibir información por la tarde.',authorName:'Comentario del lead',createdAt:ago(25)},
+      {id:`event:${sample.lead_id}`,kind:'team_note',body:'Primera conversación comercial: revisar los requisitos de acceso antes de decidir el programa.',authorName:'Noel · Comercial',createdAt:ago(21)},
+      {id:`contact:${sample.lead_id}-call`,kind:'call',body:'Llamada previa al alta: explicamos el servicio y resolvemos las dudas de la familia sobre los plazos.',authorName:'Manuel',createdAt:ago(18)},
+      {id:`contact:${sample.lead_id}-message`,kind:'message',body:'La familia confirma que quiere continuar y solicita los siguientes pasos para darse de alta.',authorName:'Manuel',createdAt:ago(15)},
+      {id:`portal:${sample.lead_id}`,kind:'team_note',body:'Comentario del expediente: revisar el certificado académico antes de la próxima reunión.',authorName:'Manuel',createdAt:ago(2)},
+    ];
+    sample.crm_notes_updated_at=ago(1);
+  }
   const subscribers=[client(30,'Sara','Molina',actors[0].email),client(31,'Lucas','Sanz',actors[2].email),client(32,'Nora','Vidal',null)].map(c=>({...c,role:'subscriber',is_subscriber:true,name:`${c.nombre} ${c.apellidos}`,ciudad:'Maastricht',subscription_status:'active',subscription_plan:'monthly',requests_open:0,requests_total:0,rsvps_count:0}));
   const links=[{pro_admin_id:actors[0].id,admin_id:actors[2].id},{pro_admin_id:actors[1].id,admin_id:actors[2].id},{pro_admin_id:actors[0].id,admin_id:actors[3].id}];
   const grant=(pro,admin,portal,clientId)=>({pro_admin_id:actors[pro].id,admin_id:actors[admin].id,portal,client_id:uid(clientId),owner_email:actors[pro].email,created_at:ago(3)});

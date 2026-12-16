@@ -13,6 +13,7 @@ const {tutorialState}=require('../packages/admin-tutorial/state.cjs');
 const {deliverMeetingNotes}=require('../packages/admin-collaboration/meeting-mail.cjs');
 const {claimSubscriber}=require('../apps/community/backend/lib/subscriber-advisor');
 const {isProAdmin}=require('../apps/admin/lib/admin-profiles');
+const {editCommercialNotes}=require('../apps/portal/lib/admin-client-profile');
 const root=fileURLToPath(new URL('..',import.meta.url));
 const port=Number(process.env.ROBIN_COLLABORATION_PREVIEW_PORT||8898);
 const roots={admin:resolve(root,'apps/admin/dist'),portal:resolve(root,'apps/portal/portal-source/dist'),robinjr:resolve(root,'apps/robinjr/portal-source/dist'),community:resolve(root,'apps/community/dist/therobinplan')};
@@ -95,7 +96,16 @@ async function api(req,res,url,actor){
       return json(res,{ok:true});
     }
     if(path==='/api/admin/phase'&&client){client.application_phase=data.phase;return json(res,{ok:true});}
-    if(path==='/api/admin/clients'&&client){Object.assign(client,data.data,{updated_at:new Date().toISOString()});return json(res,{ok:true,updated_at:client.updated_at});}
+    if(path==='/api/admin/clients'&&client){
+      if(data.action==='notes'){
+        if((client.crm_notes_updated_at||null)!==(data.expected_version||null))return json(res,{error:'edit_conflict'},409);
+        const now=new Date().toISOString();
+        client.crm_notes=editCommercialNotes(client.crm_notes||[],data.data||{},actor.nombre,now);
+        client.crm_notes_updated_at=now;
+        return json(res,{ok:true,crm_notes:client.crm_notes,crm_notes_updated_at:now});
+      }
+      Object.assign(client,data.data,{updated_at:new Date().toISOString()});return json(res,{ok:true,updated_at:client.updated_at});
+    }
     if(path==='/api/admin/payments/unlock'){state.payments.find(p=>p.user_id===userId&&p.installment===data.installment).status='unlocked';return json(res,{ok:true});}
     if(path==='/api/admin/documents/review'&&document){document.status=data.decision==='validate'?'validated':'required';return json(res,{ok:true});}
     if(path==='/api/admin/tasks'){state.tasks.push({id:randomUUID(),title:data.title,admin_email:actor.email,status:'open'});return json(res,{ok:true});}

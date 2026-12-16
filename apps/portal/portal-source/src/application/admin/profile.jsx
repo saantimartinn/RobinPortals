@@ -107,7 +107,7 @@ export function AdminPerfil({ client, onRefresh }) {
       </Card>
 
       <AdminProfileEditor client={client} onRefresh={onRefresh} personalOnly />
-      <MeetingHistory clientId={client.id} portal="portal"/>
+      <MeetingHistory clientId={client.id} portal="portal" notes={client.crm_notes || []}/>
 
       {!arrival && <>
       <Card>

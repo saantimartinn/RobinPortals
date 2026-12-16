@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Loader2, MessageSquare, Plus, X } from 'lucide-react';
 import { Btn } from '../../ui.jsx';
 import { adminClientNoteSave } from '../../api/admin-operations.js';
+import { isLeadNote } from '../../../../../../packages/admin-collaboration/client-notes.mjs';
 
 function CommentDate({ value }) {
   const date = new Date(value || '');
@@ -34,7 +35,7 @@ export function ClientComments({ client, onRefresh }) {
   const [status, setStatus] = useState(null);
   const dialogRef = useRef(null);
   const triggerRef = useRef(null);
-  const sortedNotes = [...notes].sort((a, b) => (Date.parse(b.createdAt) || 0) - (Date.parse(a.createdAt) || 0));
+  const sortedNotes = notes.filter(note => !isLeadNote(note)).sort((a, b) => (Date.parse(b.createdAt) || 0) - (Date.parse(a.createdAt) || 0));
   const latest = sortedNotes[0];
   const name = [client.nombre, client.apellidos].filter(Boolean).join(' ') || client.email || 'Alumno';
   useEffect(() => { setNotes(client.crm_notes || []); setVersion(client.crm_notes_updated_at || null); }, [client.crm_notes_updated_at]);

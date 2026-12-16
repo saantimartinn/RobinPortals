@@ -1,4 +1,5 @@
 import { MeetingHistory } from '../../../../../../packages/admin-collaboration/MeetingHistory.jsx';
+import { isLeadNote } from '../../../../../../packages/admin-collaboration/client-notes.mjs';
 // Admin workspace module for profile; AdminPortal composes these views.
 import { useState, useEffect } from "react";
 import { User, FileText, CheckCircle2, BookOpen, Loader2, AlertCircle, Sparkles, RefreshCw, ExternalLink, GraduationCap, ChevronDown, PartyPopper, XCircle } from "lucide-react";
@@ -91,10 +92,11 @@ export function AdminPerfil({ client, onRefresh }) {
   const hasQ = sugg && sugg.has_questionnaire;
   const aiDisabled = !!(sugg && sugg.ai_disabled);
   const qBlocks = (hasQ && sugg.questionnaire && Array.isArray(sugg.questionnaire.blocks)) ? sugg.questionnaire.blocks : [];
+  const clientNotes = (client.crm_notes || []).filter(note => !isLeadNote(note));
 
   return (
     <div className="space-y-5">
-      <MeetingHistory clientId={client.id} portal="robinjr"/>
+      <MeetingHistory clientId={client.id} portal="robinjr" notes={client.crm_notes || []}/>
       <Card>
         <CardHeader title="Cumpleaños" icon={PartyPopper}
           subtitle="Fecha recuperada del DNI durante el onboarding" />
@@ -129,16 +131,15 @@ export function AdminPerfil({ client, onRefresh }) {
         </CardContent>
       </Card>
 
-      <Card>
-        <CardHeader title="Notas comerciales" subtitle="Información interna del lead, visible solo para administración" icon={FileText} />
+      {clientNotes.length > 0 && <Card>
+        <CardHeader title="Comentarios del cliente" subtitle="Información interna del expediente, visible solo para administración" icon={FileText} />
         <CardContent className="space-y-3">
-          {!(client.crm_notes || []).length && <p className="text-sm text-slate-400">No hay notas comerciales.</p>}
-          {(client.crm_notes || []).map((note) => <div key={note.id} className="rounded-xl border border-slate-200 bg-slate-50 px-3 py-2">
+          {clientNotes.map((note) => <div key={note.id} className="rounded-xl border border-slate-200 bg-slate-50 px-3 py-2">
             <div className="text-xs font-medium text-slate-500">{note.authorName || "Equipo Robin"}{note.createdAt ? ` · ${fmtDate(note.createdAt)}` : ""}</div>
             <p className="mt-1 whitespace-pre-wrap text-sm text-slate-800">{note.body}</p>
           </div>)}
         </CardContent>
-      </Card>
+      </Card>}
 
       <Card>
         <CardHeader title="Intereses de carrera" subtitle="Sólo lectura · los marca el alumno en su onboarding" icon={BookOpen} />
