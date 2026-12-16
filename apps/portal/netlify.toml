@@ -261,6 +261,10 @@
   to = "/.netlify/functions/bookings-cancel"
   status = 200
 [[redirects]]
+  from = "/api/bookings/allowance"
+  to = "/.netlify/functions/bookings-allowance"
+  status = 200
+[[redirects]]
   from = "/api/bookings/create"
   to = "/.netlify/functions/bookings-create"
   status = 200

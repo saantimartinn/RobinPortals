@@ -85,6 +85,43 @@ Después del despliegue, comprobar una conversión controlada de un expediente d
 prueba pagado, la nueva firma, el historial del pago original y la primera cuota
 cubierta de General. Véase [Mentoría y conversión](MENTORIA_CONVERSION.md).
 
+Los cupos independientes de dos llamadas en «Elección de carreras» (fase 2)
+y una en «Entrega de documentos» (fase 3) requieren
+[`202612160001_booking_phase_allowance.sql`](../supabase/migrations/202612160001_booking_phase_allowance.sql)
+antes de desplegar el código. Las reservas guardan la fase en que se crearon;
+las llamadas pasadas y futuras consumen cupo y las canceladas lo liberan.
+Una cancelación solicitada sigue consumiendo cupo hasta su aprobación.
+La última llamada exige confirmación explícita. Agotado el cupo, el cliente
+puede solicitar una llamada más y su asesor (o un administrador con acceso
+compartido al cliente) puede aprobarla o rechazarla desde «Llamadas».
+Cada aprobación suma una llamada; solicitarla no habilita reservas.
+No se muestran contadores al cliente: el aviso de última llamada aparece solo
+al confirmar su reserva. Todas las fases salvo la primera exigen un motivo
+en texto libre (máximo 2000 caracteres). En fase 3 debe seleccionar al menos
+un documento de su expediente. La API valida pertenencia y guarda su ID y
+nombre como snapshot, junto con el motivo. El asesor los consulta en la ficha,
+en Calendar y en su confirmación por correo. Los cambios de fase invalidan un
+formulario o aprobación abiertos para una fase anterior.
+
+La migración conserva las reservas existentes. Como no existía historial de
+fases por reserva, solo clasifica retrospectivamente las de clientes que siguen
+en fase 2 o 3 y que se crearon desde `phase_changed_at` (o desde el alta si falta).
+Las llamadas antiguas de otras fases no pueden reconstruirse con certeza.
+El trigger y el RPC comparten el bloqueo por alumno con la regla de una reserva
+futura. La tabla tiene RLS sin acceso para `anon`/`authenticated`; solo el servidor
+usa el RPC, después de comprobar identidad y permisos sobre el cliente.
+
+Validar en staging reservas concurrentes al agotar el cupo, solicitudes
+duplicadas, doble aprobación, rechazo, cancelación aprobada y acceso de otro
+asesor. Para retirar la regla, revertir el código y eliminar el trigger
+`bookings_phase_allowance` y las funciones `enforce_booking_call_allowance()` y
+`change_booking_call_allowance(uuid,text,uuid,smallint)`. Conservar la tabla y las columnas
+para mantener los datos registrados.
+
+Preview local aislado: compilar `portal-source` y ejecutar desde la raíz
+`node dev/preview-career-calls.mjs`. Abre `http://localhost:8896/`; los
+escenarios usan datos en memoria y no llaman a Calendar, correo ni Supabase.
+
 ## Rollback
 
 - **Solo código/configuración:** revertir el commit causante en GitHub y redesplegar el

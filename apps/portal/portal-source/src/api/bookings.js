@@ -12,6 +12,9 @@ export async function bookingsCreate(payload) {
 export async function bookingsCancel(bookingId, action) {
   return api.post("/api/bookings/cancel", { booking_id: bookingId, action });
 }
+export async function bookingsAllowance(action, userId, phase) {
+  return api.post('/api/bookings/allowance', { action, phase, ...(userId ? { user_id: userId } : {}) });
+}
 export async function bookingsAvailability(params) {
   const p = params || {};
   const qs = new URLSearchParams();

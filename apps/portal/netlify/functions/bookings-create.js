@@ -1,15 +1,10 @@
 /**
  * POST /api/bookings/create
  * Auth: cliente (no admin).
- * Body: { start_at: ISO string, duration_min?: 30 }
+ * Body: { start_at, duration_min?, application_phase?, reason?, document_ids?, acknowledge_last_call? }
  *
- * Flujo (Google Meet):
- *  1) Carga user + asesor asignado (assigned_to).
- *  2) Crea un evento en el Google Calendar del asesor con enlace Meet
- *     (lib/google-calendar.createMeetEvent). summary = "<Nombre> · <lead_id>".
- *     El evento sale en el calendario del asesor y se invita al cliente.
- *  3) Persiste la reserva; si falla, elimina el evento recién creado.
- *  4) Envía emails al cliente y al asesor con el enlace Meet.
+ * Valida reservas y cupo antes de crear Meet. Si falla la persistencia,
+ * elimina el evento nuevo; solo envía confirmaciones tras guardar la reserva.
  */
 const { getSupabase } = require('../../lib/supabase');
 const { readSessionFromEvent } = require('../../lib/auth');
@@ -23,6 +18,7 @@ const { isoDate, numberValue } = require('../../lib/validation');
 const { sendBookingNotifications, hasPendingBooking, insertBookingOrRollback, isBookingSlotConflict } = require('../../lib/booking-create');
 const { hasApplicationAdminRole } = require('../../lib/authorization');
 const { arrivalPackForUser } = require('../../shared/arrival-pack.cjs');
+const { bookingAllowance, bookingDetails } = require('../../lib/booking-policy');
 
 exports.handler = async (event) => {
   const session = readSessionFromEvent(event);
@@ -90,6 +86,18 @@ exports.handler = async (event) => {
       return json({ error: 'booking_pending' }, { statusCode: 409 });
     }
 
+    const allowance = await bookingAllowance(sb, user);
+    if (allowance?.remaining === 0) return json({ error: 'phase_call_limit', call_allowance: allowance }, { statusCode: 409 });
+    let details;
+    try { details = await bookingDetails(sb, user, body); }
+    catch (error) {
+      if (error.statusCode) return json({ error: error.message }, { statusCode: error.statusCode });
+      throw error;
+    }
+    if (allowance?.remaining === 1 && body.acknowledge_last_call !== true) {
+      return json({ error: 'last_phase_call', call_allowance: allowance }, { statusCode: 409 });
+    }
+
     const advisorEmail = canonicalAdvisorEmail(user.assigned_to);
     if (!advisorEmail) {
       log.warn('rejected', { error_code: 'no_admin_assigned' });
@@ -99,7 +107,7 @@ exports.handler = async (event) => {
 
     const fullName = `${user.nombre || ''} ${user.apellidos || ''}`.trim() || user.email;
     const topic = `${fullName} · ${user.lead_id || user.id}`;
-    const agenda = `Sesión Robin con ${advisor} y ${fullName}.`;
+    const agenda = [`Sesión Robin con ${advisor} y ${fullName}.`, details.reason && `Motivo de la llamada:\n${details.reason}`, details.documents.length && `Documentos sobre los que tiene dudas:\n${details.documents.map(document => document.name).join('\n')}`].filter(Boolean).join('\n\n');
 
     // Revalida el slot inmediatamente antes de crear el evento. La pantalla de
     // disponibilidad puede llevar abierta varios minutos y ya estar obsoleta.
@@ -133,7 +141,7 @@ exports.handler = async (event) => {
       meeting = await createMeetEvent({
         advisorEmail,
         summary: topic,
-        description: agenda,
+        description: agenda.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;'),
         startAtIso: new Date(startAt).toISOString(),
         durationMin,
         attendees: [user.email].filter(Boolean),
@@ -166,6 +174,9 @@ exports.handler = async (event) => {
         removeEvent: deleteCalendarEvent,
         row: {
           user_id: user.id,
+          application_phase: Number(user.application_phase) || null,
+          reason: details.reason || null,
+          documents: details.documents,
           admin_email: advisorEmail,
           topic,
           start_at: new Date(startAt).toISOString(),
@@ -182,28 +193,22 @@ exports.handler = async (event) => {
           error_code: errorCode(persistenceError.calendarCleanupError, 'calendar_cleanup_failed'),
         });
       }
-      if (isBookingSlotConflict(persistenceError) && !persistenceError.calendarCleanupError) {
-        log.warn('rejected', { error_code: 'slot_unavailable' });
-        return json({ error: 'slot_unavailable' }, { statusCode: 409 });
-      }
-      if (persistenceError.code === '23P01' && persistenceError.message?.includes('booking_pending') && !persistenceError.calendarCleanupError) {
-        log.warn('rejected', { error_code: 'booking_pending' });
-        return json({ error: 'booking_pending' }, { statusCode: 409 });
+      const conflict = isBookingSlotConflict(persistenceError) ? 'slot_unavailable'
+        : persistenceError.code === '23P01' && ['booking_pending', 'phase_call_limit', 'booking_phase_changed'].find(code => persistenceError.message?.includes(code));
+      if (conflict && !persistenceError.calendarCleanupError) {
+        log.warn('rejected', { error_code: conflict });
+        return json({ error: conflict, ...(conflict === 'phase_call_limit' ? { call_allowance: await bookingAllowance(sb, user) } : {}) }, { statusCode: 409 });
       }
       console.error('[booking_insert_error]', errorCode(persistenceError, 'booking_insert_failed'));
       throw persistenceError;
     }
 
     const emailResults = await sendBookingNotifications({
-      sb, user, advisor, advisorEmail, joinUrl, startAt, durationMin, fullName, log,
+      sb, user, advisor, advisorEmail, joinUrl, startAt, durationMin, fullName, log, booking,
     });
 
     log.success({ entity_type: 'booking', entity_id: booking.id });
-    return json({
-      ok: true,
-      booking,
-      emails: emailResults,
-    });
+    return json({ ok: true, booking, emails: emailResults });
   } catch (e) {
     log.failure(e, { entity_type: 'booking' });
     return serverError(e);

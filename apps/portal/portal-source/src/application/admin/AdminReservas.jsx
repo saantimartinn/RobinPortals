@@ -3,8 +3,8 @@ import { formatDateTime } from "../../client-utils.js";
 import { useState, useEffect } from "react";
 import { Calendar } from "lucide-react";
 import { NAVY } from "../../theme.js";
-import { Badge, Card, CardContent, CardHeader } from "../../ui.jsx";
-import { bookingsList, bookingsCancel } from "../../api.js";
+import { Badge, Btn, Card, CardContent, CardHeader } from "../../ui.jsx";
+import { bookingsList, bookingsCancel, bookingsAllowance } from "../../api.js";
 
 export function AdminReservas({ client }) {
   /* AdminReservas v2 — lee bookings reales de la API (filtradas por user_id del cliente) */
@@ -13,6 +13,7 @@ export function AdminReservas({ client }) {
   const [error, setError] = useState("");
   const [busyId, setBusyId] = useState(null);
   const [refreshKey, setRefreshKey] = useState(0);
+  const [callAllowance, setCallAllowance] = useState(null);
 
   useEffect(() => {
     let cancel = false;
@@ -20,7 +21,7 @@ export function AdminReservas({ client }) {
       setLoading(true); setError("");
       try {
         const res = await bookingsList(client.id);
-        if (!cancel) setBookings(res.bookings || []);
+        if (!cancel) { setBookings(res.bookings || []); setCallAllowance(res.call_allowance || null); }
       } catch (e) {
         if (!cancel) setError(e.message || "No se pudieron cargar las reservas.");
       } finally {
@@ -45,6 +46,15 @@ export function AdminReservas({ client }) {
     }
   }
 
+  async function resolveAllowance(action) {
+    setError(''); setBusyId('allowance');
+    try {
+      const res = await bookingsAllowance(action, client.id, callAllowance.phase);
+      setCallAllowance(res.call_allowance); setRefreshKey(k => k + 1);
+    } catch (e) { setError('No se pudo resolver la solicitud de ampliación. Actualiza la página e inténtalo de nuevo.'); }
+    finally { setBusyId(null); }
+  }
+
   const upcoming = bookings.filter((b) => b.status === "scheduled" && new Date(b.start_at).getTime() > Date.now())
     .sort((a, b) => new Date(a.start_at) - new Date(b.start_at));
   const past = bookings.filter((b) => new Date(b.start_at) < new Date(Date.now() - 60 * 60_000))
@@ -52,6 +62,12 @@ export function AdminReservas({ client }) {
 
   return (
     <div className="space-y-5">
+      {callAllowance?.request_status === 'pending' && <Card>
+        <CardHeader title="Solicitud de ampliación" icon={Calendar} />
+        <CardContent>
+          <div role="status"><p className="text-sm font-semibold text-slate-900">El alumno solicita una llamada más</p><p className="mt-1 text-sm text-slate-600">La reserva seguirá bloqueada hasta que apruebes la ampliación.</p><div className="mt-3 flex flex-wrap gap-3"><Btn disabled={busyId === 'allowance'} onClick={() => resolveAllowance('approve')}>Aprobar llamada adicional</Btn><Btn variant="secondary" disabled={busyId === 'allowance'} onClick={() => resolveAllowance('reject')}>Rechazar solicitud</Btn></div></div>
+        </CardContent>
+      </Card>}
       <Card>
         <CardHeader title="Próximas llamadas" subtitle={`Con ${client.nombre || ""} ${client.apellidos || ""}`} icon={Calendar} />
         <CardContent>
@@ -67,6 +83,7 @@ export function AdminReservas({ client }) {
                   {formatDateTime(new Date(b.start_at), { weekday: "long", day: "2-digit", month: "long" })} · {formatDateTime(new Date(b.start_at), { hour: "2-digit", minute: "2-digit" })}
                 </div>
                 <div className="text-xs text-slate-400 truncate">{b.topic} · {b.duration_min} min</div>
+                <BookingDetails booking={b} />
               </div>
               <div className="flex items-center gap-2 flex-shrink-0">
                 {b.cancellation_requested_at ? (
@@ -105,6 +122,7 @@ export function AdminReservas({ client }) {
                     {formatDateTime(new Date(b.start_at), { weekday: "short", day: "2-digit", month: "short" })} · {formatDateTime(new Date(b.start_at), { hour: "2-digit", minute: "2-digit" })}
                   </div>
                   <div className="text-[11px] text-slate-400 truncate">{b.topic}</div>
+                  <BookingDetails booking={b} />
                 </div>
                 <Badge tone="slate">{b.status}</Badge>
               </div>
@@ -114,4 +132,11 @@ export function AdminReservas({ client }) {
       )}
     </div>
   );
+}
+
+function BookingDetails({ booking }) {
+  return <div className="mt-2 space-y-1 break-words text-sm text-slate-600">
+    {booking.reason && <p className="whitespace-pre-wrap"><strong>Motivo de la llamada: </strong>{booking.reason}</p>}
+    {booking.documents?.length > 0 && <div><strong>Documentos sobre los que tiene dudas:</strong><ul className="list-inside list-disc">{booking.documents.map(document => <li key={document.id}>{document.name}</li>)}</ul></div>}
+  </div>;
 }

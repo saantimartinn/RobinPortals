@@ -65,7 +65,7 @@ async function buildAdvisorBriefing(sb, user, advisorName, log) {
   }
 }
 
-async function sendBookingNotifications({ sb, user, advisor, advisorEmail, joinUrl, startAt, durationMin, fullName, log }) {
+async function sendBookingNotifications({ sb, user, advisor, advisorEmail, joinUrl, startAt, durationMin, fullName, log, booking }) {
   // 3) Emails
   const subject = `${fullName} tiene una llamada con ${advisor}`;
   const startLocal = new Date(startAt).toLocaleString('es-ES', {
@@ -98,11 +98,14 @@ Duración: ${durationMin} min`;
     .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
     .replace(/\n/g, '<br>');
   const advisorSubject = `Nueva llamada con ${fullName} · ${startLocal}`;
+  const callDetails = [booking?.reason && `MOTIVO DE LA LLAMADA:\n${booking.reason}`, booking?.documents?.length && `DOCUMENTOS SOBRE LOS QUE TIENE DUDAS:\n${booking.documents.map(document => document.name).join('\n')}`].filter(Boolean).join('\n\n');
+  const callDetailsHtml = callDetails.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/\n/g, '<br>');
   const advisorText = `${advisor}, tienes una nueva llamada agendada con ${fullName}${user.lead_id ? ' (' + user.lead_id + ')' : ''}.
 
 Enlace Meet: ${joinUrl}
 Fecha: ${startLocal} (Europe/Madrid)
 Duración: ${durationMin} min
+${callDetails ? '\n' + callDetails + '\n' : ''}
 
 RESUMEN DEL CLIENTE (asistente IA):
 ${briefing}`;
@@ -112,6 +115,7 @@ ${briefing}`;
       <p><a href="${joinUrl}" style="display:inline-block;background:#1B2F6E;color:white;padding:10px 18px;border-radius:8px;text-decoration:none">Entrar a Google Meet</a></p>
       <p style="font-size:13px;color:#555">${joinUrl}</p>
       <p style="font-size:13px;color:#555"><b>Fecha:</b> ${startLocal} (Europe/Madrid) · <b>Duración:</b> ${durationMin} min</p>
+      ${callDetails ? `<div style="font-size:14px;color:#334155;margin:18px 0">${callDetailsHtml}</div>` : ''}
       <hr style="border:none;border-top:1px solid #eee;margin:18px 0">
       <div style="background:#FAF8F0;border:1px solid #e2e8f0;border-radius:12px;padding:16px">
         <div style="font-size:11px;text-transform:uppercase;letter-spacing:.5px;color:#1B2F6E;font-weight:700;margin-bottom:8px">Resumen del cliente · asistente IA</div>
