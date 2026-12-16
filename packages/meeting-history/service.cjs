@@ -4,7 +4,9 @@ const normalize = value => String(value || '').normalize('NFKD').replace(/[\u030
 const contains = (title, value) => value && ` ${title} `.includes(` ${normalize(value)} `);
 
 function matchStudent(title, users, advisorEmail) {
-  const text = normalize(title);
+  // Meet appends a date/time to document titles; those numbers are not student IDs.
+  const withoutDates = String(title || '').replace(/\b(?:\d{4}[-/.]\d{1,2}[-/.]\d{1,2}|\d{1,2}[-/.]\d{1,2}[-/.]\d{4})(?=\b|T\d)/g, ' ');
+  const text = normalize(withoutDates.replace(/(?:\b|T)\d{1,2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}:?\d{2})?/g, ' '));
   const eligible = users.filter(user => !['admin','supervisor'].includes(String(user.role).toLowerCase())
     && String(user.assigned_to || '').trim().toLowerCase() === advisorEmail.toLowerCase());
   const byId = eligible.filter(user => contains(text, user.lead_id));

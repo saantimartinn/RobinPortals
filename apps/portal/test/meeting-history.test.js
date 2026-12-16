@@ -10,6 +10,22 @@ test('el identificador completo del alumno prevalece y no coincide como subcaden
   assert.equal(matchStudent('Sesión 123 · Transcript', users, 'advisor@example.com').id, 'ana');
   assert.equal(matchStudent('Sesión 91234 · Transcript', users, 'advisor@example.com'), null);
 });
+test('el año, día, mes y hora de una transcripción no identifican a un alumno', () => {
+  for (const lead_id of ['2026', '11', '30', '13', '01']) {
+    const candidates = [{ ...users[0], lead_id }];
+    for (const title of [
+      'sesion - 2026/11/30 13:01 CET - Transcript',
+      'sesion - 30-11-2026 13:01 CET - Transcripción',
+      'sesion - 2026-11-30T13:01:00Z - Transcript',
+    ]) assert.equal(matchStudent(title, candidates, 'advisor@example.com'), null, `${lead_id}: ${title}`);
+  }
+});
+test('un ID que coincide con un año sigue siendo válido fuera de la fecha del documento', () => {
+  const candidates = [{ ...users[0], lead_id: '2026' }];
+  assert.equal(matchStudent('Ana García · 2026 - 2026/11/30 13:01 CET - Transcript', candidates, 'advisor@example.com').id, 'ana');
+  assert.equal(matchStudent('Sesión 2026 - 2026/11/30 13:01 CET - Transcript', candidates, 'advisor@example.com').id, 'ana');
+  assert.equal(matchStudent('Ana García - 2026/11/30 13:01 CET - Transcript', candidates, 'advisor@example.com').id, 'ana');
+});
 test('solo enlaza un nombre completo inequívoco de la cartera del asesor', () => {
   assert.equal(matchStudent('Ana García - Transcripción', users, 'advisor@example.com').id, 'ana');
   assert.equal(matchStudent('Ana - Transcript', users, 'advisor@example.com'), null);
