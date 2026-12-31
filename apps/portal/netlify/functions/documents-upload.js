@@ -2,7 +2,8 @@ const { canManageClient } = require('../../lib/client-access');
 /**
  * POST /api/documents/upload
  * Confirma un binario previamente subido con /api/documents/upload-ticket.
- * Body: { id, file_path, file_filename, file_mime, file_size }
+ * Body: { id, files: [{ file_path, file_filename, file_mime, file_size }], append?, student_comment? }
+ * Also accepts the original single-file fields for existing clients.
  */
 const { getSupabase } = require('../../lib/supabase');
 const { readSessionFromEvent } = require('../../lib/auth');
@@ -11,6 +12,7 @@ const { json, methodNotAllowed, parseJsonBody, serverError, verifyOrigin } = req
 const { sendEmail } = require('../../lib/email');
 const storage = require('../../lib/storage');
 const { syncStoredDocumentToDrive } = require('../../lib/document-drive');
+const { documentFiles } = require('../../lib/document-files');
 
 exports.handler = async (event) => {
   if (event.httpMethod !== 'POST') return methodNotAllowed(['POST']);
@@ -20,17 +22,18 @@ exports.handler = async (event) => {
   const body = parseJsonBody(event);
   if (!body) return json({ error: 'invalid_json' }, { statusCode: 400 });
 
-  const { id, file_path, file_filename, file_mime, file_size } = body;
-  if (!id || !file_path) return json({ error: 'missing_fields' }, { statusCode: 400 });
+  const { id } = body;
+  const incoming = Array.isArray(body.files) ? body.files : [body];
+  if (!id || !incoming.length || incoming.some(file => !file?.file_path)) return json({ error: 'missing_fields' }, { statusCode: 400 });
+  if (incoming.length > 10 || (body.append != null && typeof body.append !== 'boolean')) return json({ error: 'invalid_files' }, { statusCode: 400 });
+  if (new Set(incoming.map(file => file.file_path)).size !== incoming.length) return json({ error: 'invalid_files' }, { statusCode: 400 });
   if (body.student_comment != null && typeof body.student_comment !== 'string') return json({ error: 'invalid_comment' }, { statusCode: 400 });
   const studentComment = (body.student_comment || '').trim();
   if (studentComment.length > 2000) return json({ error: 'comment_too_long' }, { statusCode: 400 });
-  const descriptor = storage.uploadDescriptor({
-    filename: file_filename,
-    contentType: file_mime,
-    size: file_size,
-  });
-  if (!descriptor.ok) return json({ error: descriptor.error }, { statusCode: 400 });
+  const descriptors = incoming.map(file => storage.uploadDescriptor({ filename: file.file_filename, contentType: file.file_mime, size: file.file_size }));
+  const invalid = descriptors.find(descriptor => !descriptor.ok);
+  if (invalid) return json({ error: invalid.error }, { statusCode: 400 });
+  const files = incoming.map((file, index) => ({ file_path: file.file_path, file_filename: descriptors[index].filename, file_mime: descriptors[index].contentType }));
 
   try {
     const sb = getSupabase();
@@ -43,59 +46,59 @@ exports.handler = async (event) => {
     if (documentError || !doc) return json({ error: 'not_found' }, { statusCode: 404 });
     if (!isAdmin && !ownsRecord(caller, doc)) return json({ error: 'forbidden' }, { statusCode: 403 });
     if (isAdmin && !await canManageClient(sb, caller, doc.user_id)) return json({ error: 'client_not_assigned' }, { statusCode: 403 });
-    if (doc.file_path === file_path && doc.status === 'pending_review') {
+    const previous = documentFiles(doc);
+    if (files.every(file => previous.some(old => old.file_path === file.file_path)) && doc.status === 'pending_review') {
       return json({ ok: true, document_id: doc.id, already_confirmed: true });
     }
 
     const keyPrefix = `${doc.user_id}/${doc.id}`;
+    const discardNew = async () => {
+      for (const file of files) {
+        if (!previous.some(old => old.file_path === file.file_path) && storage.pathInsidePrefix(file.file_path, keyPrefix)) await storage.removeObject(sb, file.file_path);
+      }
+    };
+    const submission = body.append ? [...previous, ...files.filter(file => !previous.some(old => old.file_path === file.file_path))] : files;
+    if (submission.length > 10) {
+      await discardNew();
+      return json({ error: 'too_many_files' }, { statusCode: 400 });
+    }
     try {
-      await storage.verifyUploadedObject(sb, file_path, {
+      for (const [index, file] of files.entries()) await storage.verifyUploadedObject(sb, file.file_path, {
         keyPrefix,
-        contentType: descriptor.contentType,
-        size: descriptor.size,
+        contentType: descriptors[index].contentType,
+        size: descriptors[index].size,
       });
     } catch (verificationError) {
-      if (file_path !== doc.file_path && storage.pathInsidePrefix(file_path, keyPrefix)) {
-        await storage.removeObject(sb, file_path);
-      }
+      await discardNew();
       return json({ error: verificationError.message || 'invalid_upload' }, { statusCode: 400 });
     }
 
     const nowIso = new Date().toISOString();
     let update = sb.from('documents').update({
-      file_path,
-      file_filename: descriptor.filename,
-      file_mime: descriptor.contentType,
+      ...submission[0],
+      additional_files: submission.slice(1),
       status: 'pending_review',
       uploaded_at: nowIso,
       uploaded_by: isAdmin ? 'admin' : 'client',
-      student_comment: isAdmin ? null : studentComment || null,
+      student_comment: isAdmin ? null : studentComment || (body.append ? doc.student_comment : null) || null,
       rejection_reason: null,
       validated_at: null,
       validated_by: null,
     }).eq('id', doc.id);
     update = doc.file_path ? update.eq('file_path', doc.file_path) : update.is('file_path', null);
+    update = doc.uploaded_at ? update.eq('uploaded_at', doc.uploaded_at) : update.is('uploaded_at', null);
     const { data: updated, error: updateError } = await update.select('id').maybeSingle();
     if (updateError || !updated) {
-      if (file_path !== doc.file_path) await storage.removeObject(sb, file_path);
+      await discardNew();
       if (updateError) throw updateError;
       return json({ error: 'document_changed' }, { statusCode: 409 });
     }
-    if (doc.file_path && doc.file_path !== file_path) {
-      await storage.removeObject(sb, doc.file_path);
-    }
+    for (const file of previous) if (!submission.some(current => current.file_path === file.file_path)) await storage.removeObject(sb, file.file_path);
 
-    let driveResult;
-    try {
-      driveResult = await syncStoredDocumentToDrive(
-        sb,
-        { ...doc, file_path },
-        file_path,
-        descriptor.filename,
-        descriptor.contentType
-      );
-    } catch (driveError) {
-      driveResult = { ok: false, error: driveError && driveError.message };
+    const driveResult = [];
+    for (const file of files) {
+      try { driveResult.push(await syncStoredDocumentToDrive(sb, { ...doc, ...file }, file.file_path, file.file_filename, file.file_mime)); }
+      catch (driveError) { driveResult.push({ ok: false, error: driveError && driveError.message }); }
     }
 
     let emailResult = null;
@@ -105,7 +108,7 @@ exports.handler = async (event) => {
       if (student && student.assigned_to) {
         const fullName = `${student.nombre || ''} ${student.apellidos || ''}`.trim()
           || student.email || 'Un alumno';
-        const docName = doc.name || descriptor.filename || 'documento';
+        const docName = doc.name || files[0].file_filename || 'documento';
         const text = `${fullName} ha subido ${docName}.\n\nPuedes revisarlo de forma segura en el panel de Project Robin.`;
         emailResult = await sendEmail({
           to: student.assigned_to,
@@ -117,7 +120,7 @@ exports.handler = async (event) => {
       }
     }
 
-    return json({ ok: true, document_id: doc.id, email: emailResult, gdrive: driveResult });
+    return json({ ok: true, document_id: doc.id, email: emailResult, gdrive: driveResult[0] || null });
   } catch (error) {
     return serverError(error, 'documents.upload_confirm');
   }

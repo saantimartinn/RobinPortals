@@ -33,9 +33,13 @@ const previewClients = [
 ];
 
 const previewDocuments = [
-  { id: "preview-doc-1", name: "Certificado académico", required: true, status: "required" },
-  { id: "preview-doc-2", name: "Documento de identidad", required: true, status: "pending_review", uploaded_at: "2026-09-10T10:00:00Z" },
-  { id: "preview-doc-3", name: "Carta de motivación", required: true, status: "validated", uploaded_at: "2026-09-08T10:00:00Z" },
+  { id: "preview-doc-1", name: "Certificado académico", required: true, status: "required", has_file: false, has_template: true,
+    template_filename: 'plantilla-certificado.txt', description: 'Adjunta tu certificado académico. Si tiene varias páginas, puedes entregarlas como archivos separados.',
+    instructions: 'Descarga la plantilla y utiliza el formato indicado por tu universidad.', files: [] },
+  { id: "preview-doc-2", name: "Documento de identidad", required: true, status: "pending_review", uploaded_at: "2026-09-10T10:00:00Z", has_file: true, has_template: false,
+    file_filename: 'documento-identidad.txt', files: [{ filename: 'documento-identidad.txt', mime: 'text/plain', url: 'data:text/plain,Documento%20de%20identidad%20de%20ejemplo' }] },
+  { id: "preview-doc-3", name: "Carta de motivación", required: true, status: "validated", uploaded_at: "2026-09-08T10:00:00Z", has_file: true, has_template: true,
+    file_filename: 'carta-motivacion.txt', template_filename: 'plantilla-carta.txt', files: [{ filename: 'carta-motivacion.txt', mime: 'text/plain', url: 'data:text/plain,Carta%20de%20motivacion%20de%20ejemplo' }] },
 ];
 
 const previewCareer = {
@@ -124,21 +128,42 @@ function previewUser(role) {
   return { ...previewClient, role: "client" };
 }
 
-export async function getLocalPreviewResponse(method, url) {
+export async function getLocalPreviewResponse(method, url, body) {
+  const path = url.split("?")[0];
   const role = previewRole();
   if (!role) return null;
 
+  // Only fictitious document submissions can be changed in the local preview.
+  if (method === 'POST' && ['/api/documents/upload', '/api/documents/remove-file'].includes(path)) {
+    const doc = previewDocuments.find(item => item.id === body?.id);
+    if (!doc) throw new Error('Documento de prueba no encontrado.');
+    if (path === '/api/documents/upload') {
+      const previous = body.append ? doc.files : [];
+      if (!body.files?.length || previous.length + body.files.length > 10) throw new Error('Puedes entregar un máximo de 10 archivos por requisito.');
+      if (!body.append) for (const file of doc.files) if (file.url?.startsWith('blob:')) URL.revokeObjectURL(file.url);
+      doc.files = [...previous, ...body.files.map(file => ({ filename: file.name, mime: file.type, url: URL.createObjectURL(file) }))];
+      Object.assign(doc, { has_file: true, file_filename: doc.files[0].filename, status: 'pending_review', uploaded_at: new Date().toISOString(), student_comment: body.student_comment || (body.append ? doc.student_comment : null) });
+    } else {
+      for (const file of doc.files) if (file.url?.startsWith('blob:')) URL.revokeObjectURL(file.url);
+      Object.assign(doc, { files: [], has_file: false, file_filename: null, status: 'required', uploaded_at: null, student_comment: null });
+    }
+    return { active: true, data: { ok: true, document_id: doc.id } };
+  }
   if (method !== "GET") {
     const error = new Error("Esta acción está desactivada en el preview seguro.");
     error.status = 403;
     throw error;
   }
 
-  const path = url.split("?")[0];
   if (path === "/api/me") return { active: true, data: previewUser(role) };
   if (path === "/api/admin/clients" || path === "/api/admin/clients/all") return { active: true, data: { clients: previewClients } };
   if (path === "/api/admin/dashboard") return { active: true, data: { clients: previewClients, payments: [], documents: previewDocuments, bookings: previewBookings, activity: [], tasks: [], team: [] } };
   if (path === "/api/documents") return { active: true, data: { documents: previewDocuments } };
+  if (path === '/api/documents/get') {
+    const doc = previewDocuments.find(item => item.id === new URLSearchParams(url.split('?')[1]).get('id'));
+    return { active: true, data: { document: doc ? { ...doc, file_url: doc.files[0]?.url,
+      template_url: doc.has_template ? 'data:text/plain;charset=utf-8,Plantilla%20de%20ejemplo%20Project%20Robin%0ANombre%3A%0ACurso%3A%0ACalificaciones%3A' : null } : null } };
+  }
   if (path === '/api/admin/documents' && new URLSearchParams(url.split('?')[1]).get('catalogue') === '1') {
     const names = [...new Set([...documentCatalogue.documentNameSuggestions(), ...previewDocuments.map(doc => doc.name)])];
     return { active: true, data: { catalogue: names.map(name => ({ name_key: documentCatalogue.documentTypeKey(name), name, description: '' })) } };

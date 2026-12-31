@@ -6,6 +6,7 @@
 const { getSupabase } = require('../../lib/supabase');
 const { listDocumentCatalogue, describeDocuments } = require('../../../../packages/student-documents/document-descriptions.cjs');
 const storage = require('../../lib/storage');
+const { documentFiles } = require('../../lib/document-files');
 const { readSessionFromEvent } = require('../../lib/auth');
 const { isApplicationAdmin, ownsRecord } = require('../../lib/authorization');
 const { json, methodNotAllowed, serverError } = require('../../lib/http');
@@ -27,16 +28,16 @@ exports.handler = async (event) => {
       'id', 'user_id', 'name', 'required', 'status', 'uploaded_at', 'validated_at',
       'rejection_reason', 'source', 'created_at', 'career_template_id', 'file_path',
       'template_path', 'file_filename', 'file_mime', 'template_filename', 'template_mime',
-      'uploaded_by', 'validated_by', 'student_comment',
+      'uploaded_by', 'validated_by', 'student_comment', 'additional_files',
     ].join(', ');
     const { data: d, error } = await sb.from('documents').select(fields).eq('id', id).single();
     if (error || !d) return json({ error: 'not_found' }, { statusCode: 404 });
     if (!isAdmin && !ownsRecord(u, d)) return json({ error: 'forbidden' }, { statusCode: 403 });
 
-    const { file_path, template_path, ...out } = d;
-    if (d.file_path) {
-      out.file_url = await storage.signedUrl(sb, d.file_path, { download: d.file_filename || undefined });
-    }
+    const { file_path, template_path, additional_files, ...out } = d;
+    out.files = await Promise.all(documentFiles(d).map(async file => ({ filename: file.file_filename, mime: file.file_mime,
+      url: await storage.signedUrl(sb, file.file_path, { download: file.file_filename || undefined }) })));
+    if (out.files.length) out.file_url = out.files[0].url;
     if (d.template_path) {
       out.template_url = await storage.signedUrl(sb, d.template_path, { download: d.template_filename || undefined });
     }

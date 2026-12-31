@@ -63,7 +63,7 @@
 @media (prefers-reduced-motion: reduce) {
   .student-document-chevron svg { transition: none; }
 }
-.document-dialog { width:min(560px,calc(100vw - 32px)); max-height:calc(100dvh - 40px); overflow:auto; padding:24px; border:1px solid #dfe1e7; border-radius:16px; background:#fffdf5; color:#2d3a64; box-shadow:0 12px 50px #0003; }
+.document-dialog { width:min(560px,calc(100vw - 32px)); max-height:calc(100dvh - 40px); overflow:auto; margin:auto; padding:24px; border:1px solid #dfe1e7; border-radius:16px; background:#fffdf5; color:#2d3a64; box-shadow:0 12px 50px #0003; }
 .document-dialog::backdrop { background:#17213980; }
 .document-dialog-heading { display:flex; align-items:flex-start; justify-content:space-between; gap:16px; margin-bottom:22px; }
 .document-dialog-heading h2 { margin:0; font-size:20px; font-weight:700; }
@@ -109,3 +109,26 @@
   line-height: 1.5;
 }
 .student-document-deadline > svg { flex-shrink: 0; }
+.student-document-upload-actions { display:inline-flex; gap:4px; }
+.student-document-card .student-document-template {
+  background:#f7d16b;
+  border:1px solid #ca941d;
+  color:#49350a;
+  animation:document-template-glow 2.4s ease-in-out infinite;
+}
+.student-document-card .student-document-template:hover { background:#f4c450; }
+@keyframes document-template-glow {
+  0%,100% { box-shadow:0 0 0 0 #ecb45000; }
+  50% { box-shadow:0 0 0 4px #ecb45040,0 0 16px #ecb45070; }
+}
+.student-document-files { display:grid; gap:6px; margin:12px 0 2px; padding:0; list-style:none; }
+.student-document-files button { display:flex; align-items:center; gap:8px; max-width:100%; padding:6px 9px; border:1px solid #e5e7eb; border-radius:7px; background:#f8fafc; color:#2d3a64; font-size:12px; text-align:left; }
+.student-document-files button > svg { flex-shrink:0; }
+.student-document-files button > span { overflow-wrap:anywhere; }
+.student-document-files button:hover { border-color:#2d3a64; }
+.student-document-files button:focus-visible { outline:2px solid #2d3a64; outline-offset:3px; }
+.document-selected-files { display:grid; gap:4px; margin:0; padding-left:20px; font-size:13px; overflow-wrap:anywhere; }
+.document-template-reminder { margin:0; font-size:16px; line-height:1.6; }
+@media (prefers-reduced-motion: reduce) {
+  .student-document-card .student-document-template { animation:none; box-shadow:0 0 0 3px #ecb45040; }
+}

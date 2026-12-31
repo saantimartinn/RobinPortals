@@ -190,3 +190,96 @@ test('una sustitución fallida conserva el archivo anterior y descarta solo la s
   assert.ok(db.tables.documents[0].file_path.endsWith('/entrega-concurrente.pdf'));
   assert.deepEqual(removed, [newPath]);
 });
+
+const extraFile = number => ({ file_path: `${student.id}/${document.id}/adjunto-${number}.pdf`, file_filename: `adjunto-${number}.pdf`, file_mime: 'application/pdf', file_size: 12 });
+
+test('entrega varios archivos en un solo requisito y permite al asesor abrirlos todos sin revelar rutas en el listado', async () => {
+  const { call, db, removed, verified, drive, emails } = setup();
+  const files = [extraFile(1), extraFile(2)];
+  assert.equal((await call('documents-upload', { id: document.id, files, student_comment: 'Dos páginas' })).status, 200);
+  assert.equal(db.tables.documents.length, 1);
+  assert.equal(db.tables.documents[0].file_path, files[0].file_path);
+  assert.equal(db.tables.documents[0].additional_files[0].file_path, files[1].file_path);
+  assert.deepEqual(verified, files.map(file => file.file_path));
+  assert.deepEqual(removed, [document.file_path]);
+  assert.equal(drive.length, 2);
+  assert.equal(emails.length, 1);
+  const listed = (await call('documents-list', null, 'GET')).data.documents[0];
+  assert.deepEqual(listed.files.map(file => file.filename), files.map(file => file.file_filename));
+  assert.equal(listed.additional_files, undefined);
+  assert.equal(listed.file_path, undefined);
+  const full = (await call('documents-get', null, 'GET', { id: document.id })).data.document;
+  assert.equal(full.files.length, 2);
+  assert.ok(full.files[1].url.endsWith('adjunto-2.pdf'));
+  assert.equal(full.file_url, full.files[0].url);
+  assert.equal(full.additional_files, undefined);
+});
+
+test('añadir conserva la entrega anterior y la plantilla, reinicia la revisión y reintentar no duplica archivos', async () => {
+  const { call, db, removed, emails } = setup({ row: { ...document, student_comment: 'Comentario original' } });
+  const body = { id: document.id, files: [extraFile(1), extraFile(2)], append: true };
+  assert.equal((await call('documents-upload', body)).status, 200);
+  const saved = db.tables.documents[0];
+  assert.equal(saved.file_path, document.file_path);
+  assert.equal(saved.additional_files.length, 2);
+  assert.equal(saved.template_path, document.template_path);
+  assert.equal(saved.student_comment, 'Comentario original');
+  assert.equal(saved.status, 'pending_review');
+  assert.equal(saved.validated_at, null);
+  assert.deepEqual(removed, []);
+  assert.equal((await call('documents-upload', body)).data.already_confirmed, true);
+  assert.equal(saved.additional_files.length, 2);
+  assert.equal(emails.length, 1);
+});
+
+test('sustituir y borrar limpian todos los archivos de la entrega anterior conservando el requisito', async () => {
+  const row = { ...document, additional_files: [extraFile(1), extraFile(2)] };
+  const replacement = setup({ row });
+  assert.equal((await replacement.upload()).status, 200);
+  assert.deepEqual(replacement.removed, [document.file_path, extraFile(1).file_path, extraFile(2).file_path]);
+  assert.deepEqual(replacement.db.tables.documents[0].additional_files, []);
+  const removal = setup({ row });
+  assert.equal((await removal.remove()).status, 200);
+  assert.equal(removal.db.tables.documents.length, 1);
+  assert.equal(removal.db.tables.documents[0].template_path, document.template_path);
+  assert.deepEqual(removal.db.tables.documents[0].additional_files, []);
+  assert.deepEqual(removal.removed, replacement.removed);
+});
+
+test('si falla la verificación o el guardado del lote, descarta los archivos nuevos y conserva toda la entrega anterior', async () => {
+  for (const options of [{ failWrite: true }, { rejectUpload: true }]) {
+    const row = { ...document, additional_files: [extraFile(1)] };
+    const { call, db, removed } = setup({ ...options, row });
+    const files = [extraFile(2), extraFile(3)];
+    assert.ok((await call('documents-upload', { id: document.id, files, append: true })).status >= 400);
+    assert.deepEqual(db.tables.documents, [row]);
+    assert.deepEqual(removed, files.map(file => file.file_path));
+  }
+});
+
+test('dos adiciones simultáneas no sobrescriben los archivos guardados por la primera', async () => {
+  const timestamp = '2026-12-31T12:00:00Z';
+  const { call, db, removed } = setup({ beforeUpdate: row => { row.uploaded_at = timestamp; row.additional_files = [extraFile(2)]; } });
+  assert.equal((await call('documents-upload', { id: document.id, files: [extraFile(1)], append: true })).status, 409);
+  assert.equal(db.tables.documents[0].uploaded_at, timestamp);
+  assert.equal(db.tables.documents[0].additional_files[0].file_path, extraFile(2).file_path);
+  assert.deepEqual(removed, [extraFile(1).file_path]);
+});
+
+test('limita el total de archivos y rechaza duplicados o rutas de otro requisito', async () => {
+  const { call, db, removed } = setup({ row: { ...document, additional_files: Array.from({ length: 9 }, (_, i) => extraFile(i + 1)) } });
+  assert.equal((await call('documents-upload', { id: document.id, files: [extraFile(10)], append: true })).status, 400);
+  assert.equal(db.tables.documents[0].additional_files.length, 9);
+  assert.deepEqual(removed, [extraFile(10).file_path]);
+  assert.equal((await call('documents-upload', { id: document.id, files: [extraFile(1), extraFile(1)] })).status, 400);
+  const outsiderFile = { ...extraFile(2), file_path: `${stranger.id}/${document.id}/otro.pdf` };
+  assert.equal((await call('documents-upload', { id: document.id, files: [outsiderFile] })).status, 400);
+  assert.ok(!removed.includes(outsiderFile.file_path));
+});
+
+test('eliminar un requisito desde administración limpia también sus adjuntos', async () => {
+  const { call, db, removed } = setup({ actor: advisor, row: { ...document, additional_files: [extraFile(1)] } });
+  assert.equal((await call('admin-documents-delete', { id: document.id })).status, 200);
+  assert.equal(db.tables.documents.length, 0);
+  assert.deepEqual(removed, [document.file_path, extraFile(1).file_path, document.template_path]);
+});

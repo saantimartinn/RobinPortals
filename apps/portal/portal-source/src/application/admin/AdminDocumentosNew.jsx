@@ -86,9 +86,10 @@ export function AdminDocumentosNew({ client }) {
     catch (e) { setError(e.message || "Error."); }
     finally { setBusyId(null); }
   }
-  async function viewFile(d) {
+  async function viewFile(d, index = 0) {
     const full = await documentsGet(d.id);
-    if (full.document?.file_url) window.open(full.document.file_url, "_blank");
+    const url = full.document?.files?.[index]?.url || (index === 0 ? full.document?.file_url : null);
+    if (url) window.open(url, "_blank", "noopener,noreferrer");
   }
   async function viewTpl(d) {
     const full = await documentsGet(d.id);
@@ -211,11 +212,6 @@ export function AdminDocumentosNew({ client }) {
                           <Download className="h-3.5 w-3.5" /> Plantilla
                         </Btn>
                       )}
-                      {d.has_file && (
-                        <Btn variant="secondary" size="sm" onClick={() => viewFile(d)}>
-                          <Eye className="h-3.5 w-3.5" /> Ver archivo
-                        </Btn>
-                      )}
                       {d.status === "pending_review" && (
                         <>
                           <Btn size="sm" onClick={() => review(d, "validate")} disabled={busyId === d.id}>Validar</Btn>
@@ -229,6 +225,9 @@ export function AdminDocumentosNew({ client }) {
                         <Trash2 className="h-3.5 w-3.5" />
                       </button>
                     </div>
+                    {d.has_file && <ul className="student-document-files">{(d.files?.length ? d.files : [{ filename: d.file_filename || d.name }]).map((file, index) => <li key={index}>
+                      <button type="button" onClick={() => viewFile(d, index)}><Eye size={14} aria-hidden="true" /><span>{file.filename}</span><span className="sr-only">Abrir archivo</span></button>
+                    </li>)}</ul>}
                     <div className="mt-3 flex justify-start"><DocumentCommentButton document={d} /></div>
                   </div>
                 );

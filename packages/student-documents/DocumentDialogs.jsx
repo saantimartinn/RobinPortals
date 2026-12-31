@@ -32,23 +32,42 @@ export function DocumentDescriptionDialog({ name, description, onClose }) {
   </DocumentDialog>;
 }
 
-export function DocumentUploadDialog({ document, onUpload, onClose }) {
+export function DocumentUploadDialog({ document, onUpload, onClose, multiple = false, append = false, confirmTemplate = false }) {
   useLocale();
-  const [file, setFile] = useState(null);
+  const [files, setFiles] = useState([]);
   const [comment, setComment] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const [delivered, setDelivered] = useState(false);
   async function submit(event) {
     event.preventDefault();
-    if (!file || busy) return;
+    if (!files.length || busy) return;
+    if (files.length + (append ? document.files?.length || (document.has_file ? 1 : 0) : 0) > 10) {
+      setError(t('Puedes entregar un máximo de 10 archivos por requisito.')); return;
+    }
     setBusy(true); setError('');
-    try { await onUpload(file, comment); onClose(); }
+    try {
+      await onUpload(multiple ? files : files[0], comment);
+      if (confirmTemplate && document.has_template) setDelivered(true);
+      else onClose();
+    }
     catch (error) { setError(error.message || t('No se pudo subir el documento. Vuelve a intentarlo.')); }
     finally { setBusy(false); }
   }
-  return <DocumentDialog title={t(document.has_file ? 'Sustituir archivo' : 'Subir documento')} name={document.name} onClose={onClose} busy={busy}>
+  if (delivered) return <DocumentDialog title={t('¿Has usado la plantilla?')} name={document.name} onClose={onClose}>
+    <p className="document-template-reminder">{t('Este documento tenía una plantilla. ¿Has usado el formato correcto?')}</p>
+    <footer className="document-dialog-actions">
+      <button type="button" onClick={onClose}>{t('No')}</button>
+      <button type="button" className="document-dialog-primary" onClick={onClose} autoFocus>{t('Sí')}</button>
+    </footer>
+  </DocumentDialog>;
+  const title = append ? 'Añadir archivos' : document.has_file ? (multiple ? 'Sustituir archivos' : 'Sustituir archivo') : 'Subir documento';
+  return <DocumentDialog title={t(title)} name={document.name} onClose={onClose} busy={busy}>
     <form onSubmit={submit} className="document-upload-form">
-      <label>{t('Archivo del documento')}<input type="file" required disabled={busy} onChange={event => { setFile(event.target.files?.[0] || null); setError(''); }} /></label>
+      <label>{t(multiple ? 'Archivos del documento' : 'Archivo del documento')}<input type="file" multiple={multiple} required disabled={busy} onChange={event => { setFiles(Array.from(event.target.files || [])); setError(''); }} /></label>
+      {multiple && <p className="document-dialog-hint">{t('Puedes seleccionar varios archivos. Máximo 10 por requisito y 20 MB por archivo.')}</p>}
+      {files.length > 1 && <ul className="document-selected-files">{files.map((file, index) => <li key={index}>{file.name}</li>)}</ul>}
+      {append && document.has_file && <p className="document-dialog-hint">{t('Se conservarán los archivos que ya has entregado.')}</p>}
       <label>{t('Comentario para tu asesor (opcional)')}
         <textarea value={comment} onChange={event => setComment(event.target.value)} maxLength={2000} rows={4} disabled={busy} placeholder={t('Añade cualquier aclaración sobre este documento…')} />
       </label>
@@ -56,7 +75,7 @@ export function DocumentUploadDialog({ document, onUpload, onClose }) {
       {error && <p role="alert" className="document-dialog-error">{error}</p>}
       <footer className="document-dialog-actions">
         <button type="button" onClick={onClose} disabled={busy}>{t('Cancelar')}</button>
-        <button type="submit" className="document-dialog-primary" disabled={busy || !file}>{t(busy ? 'Subiendo…' : 'Subir documento')}</button>
+        <button type="submit" className="document-dialog-primary" disabled={busy || !files.length}>{t(busy ? 'Subiendo…' : append ? 'Añadir archivos' : 'Subir documento')}</button>
       </footer>
     </form>
   </DocumentDialog>;

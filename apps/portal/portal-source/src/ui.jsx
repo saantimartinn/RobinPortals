@@ -26,7 +26,7 @@ export const CardHeader = ({ title, subtitle, icon: Icon, right }) => { useLocal
 
 export const CardContent = ({ children, className = "" }) => <div className={`ui-card-content px-6 py-5 ${className}`}>{children}</div>;
 
-export const Btn = ({ children, onClick, variant = "primary", className = "", disabled, type = "button", size = "md" }) => {
+export const Btn = ({ children, onClick, variant = "primary", className = "", disabled, type = "button", size = "md", ...props }) => {
   const base = "inline-flex items-center justify-center gap-2 rounded-xl font-medium transition-all disabled:opacity-40 disabled:cursor-not-allowed";
   const sizes = { sm: "px-3 py-1.5 text-xs", md: "px-4 py-2 text-sm", lg: "px-6 py-3 text-base" };
   const variants = {
@@ -41,7 +41,7 @@ export const Btn = ({ children, onClick, variant = "primary", className = "", di
     : variant === "gold" ? { background: GOLD } : undefined;
 
   return (
-    <button type={type} disabled={disabled} onClick={onClick} style={inlineStyle} data-variant={variant}
+    <button {...props} type={type} disabled={disabled} onClick={onClick} style={inlineStyle} data-variant={variant}
       className={`${base} ${sizes[size]} ${variants[variant]} ${className}`}>
       {children}
     </button>

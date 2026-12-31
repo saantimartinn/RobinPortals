@@ -6,6 +6,7 @@ const { canManageClient } = require('../../lib/client-access');
 const { json, methodNotAllowed, parseJsonBody, serverError, verifyOrigin } = require('../../lib/http');
 const { uuid } = require('../../lib/validation');
 const storage = require('../../lib/storage');
+const { documentFiles } = require('../../lib/document-files');
 
 exports.handler = async event => {
   if (event.httpMethod !== 'POST') return methodNotAllowed(['POST']);
@@ -22,7 +23,7 @@ exports.handler = async event => {
     const sb = getSupabase();
     const { data: caller } = await sb.from('users').select('id,email,username,role').eq('id', session.uid).single();
     if (!caller) return json({ error: 'unauthorized' }, { statusCode: 401 });
-    const { data: document, error: documentError } = await sb.from('documents').select('id,user_id,file_path,uploaded_at').eq('id', id).maybeSingle();
+    const { data: document, error: documentError } = await sb.from('documents').select('id,user_id,file_path,additional_files,uploaded_at').eq('id', id).maybeSingle();
     if (documentError) throw documentError;
     if (!document) return json({ error: 'not_found' }, { statusCode: 404 });
     const isAdmin = isApplicationAdmin(caller);
@@ -31,13 +32,13 @@ exports.handler = async event => {
     if (!document.file_path) return json({ ok: true, document_id: id, already_removed: true });
     if ((document.uploaded_at || null) !== body.uploaded_at) return json({ error: 'document_changed' }, { statusCode: 409 });
     const { data: updated, error } = await sb.from('documents').update({
-      file_path: null, file_filename: null, file_mime: null,
+      file_path: null, file_filename: null, file_mime: null, additional_files: [],
       uploaded_at: null, uploaded_by: null, validated_at: null, validated_by: null,
       rejection_reason: null, student_comment: null, status: 'required',
-    }).eq('id', id).eq('file_path', document.file_path).select('id').maybeSingle();
+    }).eq('id', id).eq('file_path', document.file_path).eq('uploaded_at', document.uploaded_at).select('id').maybeSingle();
     if (error) throw error;
     if (!updated) return json({ error: 'document_changed' }, { statusCode: 409 });
-    await storage.removeObject(sb, document.file_path);
+    for (const file of documentFiles(document)) await storage.removeObject(sb, file.file_path);
     return json({ ok: true, document_id: id });
   } catch (error) { return serverError(error, 'documents.remove_file'); }
 };

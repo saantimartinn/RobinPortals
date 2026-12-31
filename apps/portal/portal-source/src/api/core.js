@@ -7,7 +7,7 @@ export function portalApiUrl(url) {
 }
 
 async function request(method, url, body) {
-  const preview = await getLocalPreviewResponse(method, url);
+  const preview = await getLocalPreviewResponse(method, url, body);
   if (preview?.active) return preview.data;
   const opts = { method, credentials: "same-origin", headers: {} };
   if (body) {
